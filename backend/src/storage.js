@@ -117,7 +117,7 @@ async function s3Request(env, method, key, body = null, contentType = null) {
 
     const canonicalHeaders = Object.keys(canonicalHeaderValues)
         .sort()
-        .map(name => `${name}:${canonicalHeaderValues[name].trim()}\\n`)
+        .map(name => `${name}:${canonicalHeaderValues[name].trim()}\n`)
         .join("");
 
     const scope = `${date}/${config.region}/s3/aws4_request`;
