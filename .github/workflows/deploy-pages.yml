@@ -7,6 +7,7 @@ on:
     paths:
       - '*.html'
       - 'assets/**'
+      - 'pages/**'
       - '.github/workflows/deploy-pages.yml'
 
   workflow_dispatch:
@@ -36,6 +37,7 @@ jobs:
           mkdir -p dist/assets
           cp ./*.html dist/
           cp -R assets/. dist/assets/
+          cp pages/_worker.js dist/_worker.js
 
       - name: Deploy to Cloudflare Pages
         run: npx wrangler@4 pages deploy dist --project-name=sourcemarket --branch=main
