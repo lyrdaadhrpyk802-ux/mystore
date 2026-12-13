@@ -1533,8 +1533,9 @@ export default {
         } finally {
             try {
                 cleanupPassed = await cleanup(env.DB, testEmails);
-            } catch {
+            } catch (error) {
                 cleanupPassed = false;
+                var cleanupError = String(error?.message || error);
             }
         }
 
@@ -1542,6 +1543,8 @@ export default {
             return json({
                 success: false,
                 error: "TEST_DATA_CLEANUP_FAILED",
+                test_error: result?.error || null,
+                cleanup_error: cleanupError || "CLEANUP_ASSERTION_FAILED",
                 tests: result?.tests || null
             }, 500);
         }
