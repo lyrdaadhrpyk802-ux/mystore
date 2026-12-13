@@ -101,7 +101,9 @@ async function apiRequest(
         headers.set("Origin", origin);
     }
 
-    if (body !== null) {
+    const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+
+    if (body !== null && !isFormData) {
         headers.set("Content-Type", "application/json");
     }
 
@@ -113,7 +115,11 @@ async function apiRequest(
         new Request(`https://sourcemarket.pages.dev${path}`, {
             method,
             headers,
-            body: body === null ? undefined : JSON.stringify(body)
+            body: body === null
+                ? undefined
+                : isFormData
+                    ? body
+                    : JSON.stringify(body)
         }),
         apiEnv(env)
     );
@@ -1087,6 +1093,174 @@ async function testAdminAuth(env, db, email) {
     );
     assert(secondPaymentAgain.status === 409, "REJECTED_ORDER_PAYMENT_RESUBMITTED");
 
+
+    // PHASE4_STORAGE_TESTS
+
+    assert(
+        env.TIGRIS_ACCESS_KEY_ID &&
+        env.TIGRIS_SECRET_ACCESS_KEY &&
+        env.TIGRIS_BUCKET,
+        "TIGRIS_TEST_CONFIGURATION_MISSING"
+    );
+
+    const uploadForm = new FormData();
+    uploadForm.append(
+        "file",
+        new Blob(["SourceMarket Phase 4 storage test"], {
+            type: "text/plain"
+        }),
+        "phase4-test.txt"
+    );
+
+    const uploadResponse = await apiRequest(
+        adminEnv,
+        `/api/admin/products/${orderProductId}/file`,
+        "POST",
+        uploadForm,
+        adminCookie
+    );
+
+    assert(uploadResponse.status === 200, "PHASE4_ADMIN_UPLOAD_FAILED");
+
+    const uploadData = await responseJson(uploadResponse);
+    assert(uploadData.success === true, "PHASE4_UPLOAD_RESPONSE_INVALID");
+
+    const metadataResponse = await apiRequest(
+        adminEnv,
+        `/api/admin/products/${orderProductId}/file`,
+        "GET",
+        null,
+        adminCookie
+    );
+
+    assert(metadataResponse.status === 200, "PHASE4_METADATA_FAILED");
+
+    const metadata = await responseJson(metadataResponse);
+
+    assert(
+        metadata.file?.file_name === "phase4-test.txt",
+        "PHASE4_METADATA_INVALID"
+    );
+
+    const unauthorizedForm = new FormData();
+    unauthorizedForm.append(
+        "file",
+        new Blob(["unauthorized"], { type: "text/plain" }),
+        "unauthorized.txt"
+    );
+
+    const unauthorizedUpload = await apiRequest(
+        adminEnv,
+        `/api/admin/products/${orderProductId}/file`,
+        "POST",
+        unauthorizedForm,
+        userCookie
+    );
+
+    assert(
+        unauthorizedUpload.status === 401,
+        "PHASE4_USER_UPLOAD_ALLOWED"
+    );
+
+    const noSessionDownload = await apiRequest(
+        adminEnv,
+        `/api/downloads/${orderRecord.id}`,
+        "GET"
+    );
+
+    assert(
+        noSessionDownload.status === 401,
+        "PHASE4_DOWNLOAD_WITHOUT_SESSION_ALLOWED"
+    );
+
+    const rejectedDownload = await apiRequest(
+        adminEnv,
+        `/api/downloads/${secondOrder.id}`,
+        "GET",
+        null,
+        userCookie
+    );
+
+    assert(
+        rejectedDownload.status === 403,
+        "PHASE4_REJECTED_ORDER_DOWNLOAD_ALLOWED"
+    );
+
+    const paidDownload = await apiRequest(
+        adminEnv,
+        `/api/downloads/${orderRecord.id}`,
+        "GET",
+        null,
+        userCookie
+    );
+
+    assert(paidDownload.status === 200, "PHASE4_PAID_DOWNLOAD_FAILED");
+
+    const downloadedContent = await paidDownload.text();
+
+    assert(
+        downloadedContent === "SourceMarket Phase 4 storage test",
+        "PHASE4_DOWNLOAD_CONTENT_MISMATCH"
+    );
+
+    const owner = await db.prepare(
+        "SELECT user_id FROM orders WHERE id = ?"
+    ).bind(orderRecord.id).first();
+
+    const phase4DownloadRecord = await db.prepare(
+        "SELECT download_count FROM downloads WHERE order_id = ? AND user_id = ?"
+    ).bind(orderRecord.id, owner.user_id).first();
+
+    assert(
+        Number(phase4DownloadRecord?.download_count) >= 1,
+        "PHASE4_DOWNLOAD_COUNT_NOT_UPDATED"
+    );
+
+    const reportResponse = await apiRequest(
+        adminEnv,
+        "/api/admin/downloads",
+        "GET",
+        null,
+        adminCookie
+    );
+
+    assert(reportResponse.status === 200, "PHASE4_REPORT_FAILED");
+
+    const report = await responseJson(reportResponse);
+
+    assert(
+        Array.isArray(report.downloads),
+        "PHASE4_REPORT_INVALID"
+    );
+
+    const deleteResponse = await apiRequest(
+        adminEnv,
+        `/api/admin/products/${orderProductId}/file`,
+        "DELETE",
+        null,
+        adminCookie
+    );
+
+    assert(deleteResponse.status === 200, "PHASE4_DELETE_FAILED");
+
+    const afterDelete = await apiRequest(
+        adminEnv,
+        `/api/admin/products/${orderProductId}/file`,
+        "GET",
+        null,
+        adminCookie
+    );
+
+    const deletedData = await responseJson(afterDelete);
+
+    assert(
+        afterDelete.status === 200 && deletedData.file === null,
+        "PHASE4_METADATA_DELETE_FAILED"
+    );
+
+    // END PHASE4_STORAGE_TESTS
+
+
     // Cleanup Phase 3 test records.
     await db.prepare("DELETE FROM downloads WHERE order_id IN (?, ?)")
         .bind(orderRecord.id, secondOrder.id).run();
@@ -1188,7 +1362,16 @@ async function testAdminAuth(env, db, email) {
             "admin_logout",
             "admin_session_revocation",
             "five_failed_attempts",
-            "rate_limit"
+            "rate_limit",
+            "phase4_admin_upload",
+            "phase4_file_metadata",
+            "phase4_user_upload_denied",
+            "phase4_unauthenticated_download_denied",
+            "phase4_rejected_order_download_denied",
+            "phase4_paid_download",
+            "phase4_download_count",
+            "phase4_admin_download_report",
+            "phase4_file_delete"
         ]
     };
 }

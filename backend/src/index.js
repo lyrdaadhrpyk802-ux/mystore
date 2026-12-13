@@ -1,3 +1,4 @@
+import { putObject, getObject, deleteObject } from "./storage.js";
 // ============================================
 // backend/src/index.js - SourceMarket API
 // ============================================
@@ -2229,6 +2230,200 @@ export default {
             ) {
                 return await adminLogout(request, env, origin);
             }
+
+
+            // PHASE4_STORAGE_ROUTES
+
+            const adminFileMatch = url.pathname.match(
+                /^\/api\/admin\/products\/([^/]+)\/file$/
+            );
+
+            if (
+                adminFileMatch &&
+                ["GET", "POST", "DELETE"].includes(request.method)
+            ) {
+                const auth = await requireAdmin(request, env, origin);
+                if (auth.response) return auth.response;
+
+                const productId = decodeURIComponent(adminFileMatch[1]);
+
+                const product = await env.DB.prepare(
+                    "SELECT id, file_key FROM products WHERE id = ?"
+                ).bind(productId).first();
+
+                if (!product) {
+                    return json({ success: false, error: "PRODUCT_NOT_FOUND" }, 404, origin);
+                }
+
+                if (request.method === "GET") {
+                    const file = await env.DB.prepare(
+                        "SELECT file_name, content_type, file_size, created_at " +
+                        "FROM product_files WHERE product_id = ?"
+                    ).bind(productId).first();
+
+                    return json({ success: true, file: file || null }, 200, origin);
+                }
+
+                if (request.method === "DELETE") {
+                    if (product.file_key) {
+                        await deleteObject(env, product.file_key);
+                    }
+
+                    await env.DB.batch([
+                        env.DB.prepare(
+                            "UPDATE products SET file_key = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+                        ).bind(productId),
+                        env.DB.prepare(
+                            "DELETE FROM product_files WHERE product_id = ?"
+                        ).bind(productId)
+                    ]);
+
+                    return json({ success: true }, 200, origin);
+                }
+
+                let form;
+                try {
+                    form = await request.formData();
+                } catch {
+                    return json({ success: false, error: "INVALID_MULTIPART" }, 400, origin);
+                }
+
+                const file = form.get("file");
+                if (!file || typeof file.arrayBuffer !== "function" || file.size < 1) {
+                    return json({ success: false, error: "FILE_REQUIRED" }, 400, origin);
+                }
+
+                if (file.size > 100 * 1024 * 1024) {
+                    return json({ success: false, error: "FILE_TOO_LARGE" }, 413, origin);
+                }
+
+                const fileName = String(file.name || "download.bin")
+                    .replace(/[\\\/\r\n"]/g, "_").slice(0, 180);
+
+                const contentType = String(file.type || "application/octet-stream")
+                    .split(";")[0].slice(0, 120);
+
+                const objectKey = `products/${productId}/${crypto.randomUUID()}`;
+                const bytes = new Uint8Array(await file.arrayBuffer());
+
+                await putObject(env, objectKey, bytes, contentType);
+
+                try {
+                    await env.DB.batch([
+                        env.DB.prepare(
+                            "UPDATE products SET file_key = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+                        ).bind(objectKey, productId),
+                        env.DB.prepare(
+                            "INSERT INTO product_files (product_id, file_name, content_type, file_size) " +
+                            "VALUES (?, ?, ?, ?) ON CONFLICT(product_id) DO UPDATE SET " +
+                            "file_name = excluded.file_name, content_type = excluded.content_type, " +
+                            "file_size = excluded.file_size, updated_at = CURRENT_TIMESTAMP"
+                        ).bind(productId, fileName, contentType, file.size)
+                    ]);
+                } catch (error) {
+                    await deleteObject(env, objectKey).catch(() => {});
+                    throw error;
+                }
+
+                if (product.file_key && product.file_key !== objectKey) {
+                    await deleteObject(env, product.file_key).catch(() => {});
+                }
+
+                return json({
+                    success: true,
+                    file: {
+                        name: fileName,
+                        content_type: contentType,
+                        size: file.size
+                    }
+                }, 200, origin);
+            }
+
+            if (
+                request.method === "GET" &&
+                url.pathname === "/api/admin/downloads"
+            ) {
+                const auth = await requireAdmin(request, env, origin);
+                if (auth.response) return auth.response;
+
+                const report = await env.DB.prepare(
+                    "SELECT d.order_id, d.user_id, d.product_id, p.title AS product_title, " +
+                    "d.download_count, d.last_download_at, d.created_at " +
+                    "FROM downloads d JOIN products p ON p.id = d.product_id " +
+                    "ORDER BY d.last_download_at DESC LIMIT 200"
+                ).all();
+
+                return json({
+                    success: true,
+                    downloads: report.results || []
+                }, 200, origin);
+            }
+
+            const downloadMatch = url.pathname.match(
+                /^\/api\/downloads\/([^/]+)$/
+            );
+
+            if (request.method === "GET" && downloadMatch) {
+                const session = await getSession(request, env);
+
+                if (!session) {
+                    return json({ success: false, error: "UNAUTHENTICATED" }, 401, origin);
+                }
+
+                const orderId = decodeURIComponent(downloadMatch[1]);
+
+                const entitlement = await env.DB.prepare(
+                    "SELECT o.id, o.user_id, o.product_id, p.file_key, " +
+                    "f.file_name, f.content_type " +
+                    "FROM orders o " +
+                    "JOIN downloads d ON d.order_id = o.id " +
+                    "JOIN products p ON p.id = o.product_id " +
+                    "LEFT JOIN product_files f ON f.product_id = p.id " +
+                    "WHERE o.id = ? AND o.user_id = ? AND d.user_id = o.user_id " +
+                    "AND d.product_id = o.product_id AND o.status = 'paid'"
+                ).bind(orderId, session.user_id).first();
+
+                if (!entitlement) {
+                    return json({ success: false, error: "DOWNLOAD_NOT_AUTHORIZED" }, 403, origin);
+                }
+
+                if (!entitlement.file_key) {
+                    return json({ success: false, error: "FILE_NOT_AVAILABLE" }, 404, origin);
+                }
+
+                const stored = await getObject(env, entitlement.file_key);
+
+                if (!stored || !stored.body) {
+                    return json({ success: false, error: "FILE_NOT_FOUND" }, 404, origin);
+                }
+
+                await env.DB.prepare(
+                    "UPDATE downloads SET download_count = download_count + 1, " +
+                    "last_download_at = CURRENT_TIMESTAMP " +
+                    "WHERE order_id = ? AND user_id = ?"
+                ).bind(orderId, session.user_id).run();
+
+                const safeName = String(entitlement.file_name || "download.bin")
+                    .replace(/[\\\/\r\n"]/g, "_").slice(0, 180);
+
+                const headers = new Headers({
+                    "Content-Type": entitlement.content_type || "application/octet-stream",
+                    "Content-Disposition": `attachment; filename="${safeName}"`,
+                    "Cache-Control": "no-store",
+                    "X-Content-Type-Options": "nosniff"
+                });
+
+                if (origin === APP_ORIGIN) {
+                    headers.set("Access-Control-Allow-Origin", APP_ORIGIN);
+                    headers.set("Access-Control-Allow-Credentials", "true");
+                    headers.set("Vary", "Origin");
+                }
+
+                return new Response(stored.body, { status: 200, headers });
+            }
+
+            // END PHASE4_STORAGE_ROUTES
+
 
             return json({
                 success: false,
