@@ -11,6 +11,7 @@
         {
             "binding": "DB",
             "database_name": "sourcemarket-db",
+            "database_id": "a5b037a5-bdaa-48f8-a08f-0fbe034c373d",
             "migrations_dir": "migrations"
         }
     ]
