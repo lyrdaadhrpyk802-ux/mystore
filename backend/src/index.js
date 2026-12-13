@@ -4,7 +4,10 @@
 
 const APP_ORIGIN = "https://sourcemarket.pages.dev";
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
+
 const OTP_LIFETIME_MS = 5 * 60 * 1000;
+const SESSION_LIFETIME_MS = 14 * 24 * 60 * 60 * 1000;
+const SESSION_COOKIE = "sm_session";
 
 function json(data, status = 200, origin = null) {
     const headers = {
@@ -15,6 +18,7 @@ function json(data, status = 200, origin = null) {
 
     if (origin === APP_ORIGIN) {
         headers["Access-Control-Allow-Origin"] = APP_ORIGIN;
+        headers["Access-Control-Allow-Credentials"] = "true";
         headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
         headers["Access-Control-Allow-Headers"] = "Content-Type";
         headers["Vary"] = "Origin";
@@ -45,18 +49,27 @@ function randomId() {
     return crypto.randomUUID();
 }
 
-function generateOtp() {
-    const values = new Uint32Array(1);
-    const limit = Math.floor(0x100000000 / 1000000) * 1000000;
+function randomToken() {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
 
-    do {
-        crypto.getRandomValues(values);
-    } while (values[0] >= limit);
-
-    return String(values[0] % 1000000).padStart(6, "0");
+    return Array.from(bytes)
+        .map(value => value.toString(16).padStart(2, "0"))
+        .join("");
 }
 
-async function hashOtp(email, code, secret) {
+async function sha256(value) {
+    const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(value)
+    );
+
+    return Array.from(new Uint8Array(digest))
+        .map(byte => byte.toString(16).padStart(2, "0"))
+        .join("");
+}
+
+export async function hashOtp(email, code, secret) {
     const key = await crypto.subtle.importKey(
         "raw",
         new TextEncoder().encode(secret),
@@ -77,6 +90,129 @@ async function hashOtp(email, code, secret) {
     return Array.from(new Uint8Array(signature))
         .map(byte => byte.toString(16).padStart(2, "0"))
         .join("");
+}
+
+async function readJson(request, maxBytes = 2048) {
+    const contentType = request.headers.get("Content-Type") || "";
+
+    if (!/^application\/json(?:\s*;|\s*$)/i.test(contentType)) {
+        return {
+            error: "UNSUPPORTED_CONTENT_TYPE",
+            status: 415
+        };
+    }
+
+    const contentLength = request.headers.get("Content-Length");
+
+    if (
+        contentLength !== null &&
+        (!/^\d+$/.test(contentLength) ||
+            Number(contentLength) > maxBytes)
+    ) {
+        return {
+            error: "REQUEST_TOO_LARGE",
+            status: 413
+        };
+    }
+
+    if (!request.body) {
+        return {
+            error: "INVALID_REQUEST_BODY",
+            status: 400
+        };
+    }
+
+    let rawBytes;
+
+    try {
+        const reader = request.body.getReader();
+        const chunks = [];
+        let totalBytes = 0;
+
+        try {
+            while (true) {
+                const result = await reader.read();
+
+                if (result.done) break;
+
+                totalBytes += result.value.byteLength;
+
+                if (totalBytes > maxBytes) {
+                    await reader.cancel();
+
+                    return {
+                        error: "REQUEST_TOO_LARGE",
+                        status: 413
+                    };
+                }
+
+                chunks.push(result.value);
+            }
+        } finally {
+            reader.releaseLock();
+        }
+
+        rawBytes = new Uint8Array(totalBytes);
+        let offset = 0;
+
+        for (const chunk of chunks) {
+            rawBytes.set(chunk, offset);
+            offset += chunk.byteLength;
+        }
+    } catch {
+        return {
+            error: "INVALID_REQUEST_BODY",
+            status: 400
+        };
+    }
+
+    let raw;
+
+    try {
+        raw = new TextDecoder("utf-8", {
+            fatal: true
+        }).decode(rawBytes);
+    } catch {
+        return {
+            error: "INVALID_REQUEST_BODY",
+            status: 400
+        };
+    }
+
+    let body;
+
+    try {
+        body = JSON.parse(raw);
+    } catch {
+        return {
+            error: "INVALID_JSON",
+            status: 400
+        };
+    }
+
+    if (
+        body === null ||
+        typeof body !== "object" ||
+        Array.isArray(body)
+    ) {
+        return {
+            error: "INVALID_REQUEST_BODY",
+            status: 400
+        };
+    }
+
+    return { body };
+}
+
+function generateOtp() {
+    const values = new Uint32Array(1);
+    const limit = Math.floor(0x100000000 / 1000000) * 1000000;
+
+    do {
+        crypto.getRandomValues(values);
+    } while (values[0] >= limit);
+
+    return String(values[0] % 1000000).padStart(6, "0");
 }
 
 async function sendOtpEmail(email, code, apiKey) {
@@ -120,115 +256,16 @@ async function requestOtp(request, env, origin) {
         }, 503, origin);
     }
 
-    const contentType = request.headers.get("Content-Type") || "";
+    const parsed = await readJson(request);
 
-    if (!/^application\/json(?:\s*;|\s*$)/i.test(contentType)) {
+    if (parsed.error) {
         return json({
             success: false,
-            error: "UNSUPPORTED_CONTENT_TYPE"
-        }, 415, origin);
+            error: parsed.error
+        }, parsed.status, origin);
     }
 
-    const contentLength = request.headers.get("Content-Length");
-
-    if (
-        contentLength !== null &&
-        (!/^\\d+$/.test(contentLength) || Number(contentLength) > 2048)
-    ) {
-        return json({
-            success: false,
-            error: "REQUEST_TOO_LARGE"
-        }, 413, origin);
-    }
-
-    let rawBytes;
-
-    try {
-        const reader = request.body?.getReader();
-
-        if (!reader) {
-            return json({
-                success: false,
-                error: "INVALID_REQUEST_BODY"
-            }, 400, origin);
-        }
-
-        const chunks = [];
-        let totalBytes = 0;
-
-        try {
-            while (true) {
-                const result = await reader.read();
-
-                if (result.done) break;
-
-                totalBytes += result.value.byteLength;
-
-                if (totalBytes > 2048) {
-                    await reader.cancel();
-
-                    return json({
-                        success: false,
-                        error: "REQUEST_TOO_LARGE"
-                    }, 413, origin);
-                }
-
-                chunks.push(result.value);
-            }
-        } finally {
-            reader.releaseLock();
-        }
-
-        rawBytes = new Uint8Array(totalBytes);
-        let offset = 0;
-
-        for (const chunk of chunks) {
-            rawBytes.set(chunk, offset);
-            offset += chunk.byteLength;
-        }
-    } catch {
-        return json({
-            success: false,
-            error: "INVALID_REQUEST_BODY"
-        }, 400, origin);
-    }
-
-    let rawBody;
-
-    try {
-        rawBody = new TextDecoder("utf-8", {
-            fatal: true
-        }).decode(rawBytes);
-    } catch {
-        return json({
-            success: false,
-            error: "INVALID_REQUEST_BODY"
-        }, 400, origin);
-    }
-
-    let body;
-
-    try {
-        body = JSON.parse(rawBody);
-    } catch {
-        return json({
-            success: false,
-            error: "INVALID_JSON"
-        }, 400, origin);
-    }
-
-    if (
-        body === null ||
-        typeof body !== "object" ||
-        Array.isArray(body)
-    ) {
-        return json({
-            success: false,
-            error: "INVALID_REQUEST_BODY"
-        }, 400, origin);
-    }
-
-    const email = normalizeEmail(body.email);
+    const email = normalizeEmail(parsed.body.email);
 
     if (!email) {
         return json({
@@ -237,9 +274,8 @@ async function requestOtp(request, env, origin) {
         }, 400, origin);
     }
 
-    const now = new Date();
     const expiresAt = new Date(
-        now.getTime() + OTP_LIFETIME_MS
+        Date.now() + OTP_LIFETIME_MS
     ).toISOString();
 
     const code = generateOtp();
@@ -253,10 +289,7 @@ async function requestOtp(request, env, origin) {
 
     const insertResult = await env.DB.prepare(`
         INSERT INTO email_otps (
-            id,
-            email,
-            code_hash,
-            expires_at
+            id, email, code_hash, expires_at
         )
         SELECT ?, ?, ?, ?
         WHERE
@@ -297,7 +330,7 @@ async function requestOtp(request, env, origin) {
             AND created_at >= datetime('now', '-1 hour')
         `).bind(email).first();
 
-        if (limits && limits.recent_count > 0) {
+        if (Number(limits?.recent_count || 0) > 0) {
             return json({
                 success: false,
                 error: "OTP_COOLDOWN",
@@ -346,6 +379,297 @@ async function requestOtp(request, env, origin) {
     }, 200, origin);
 }
 
+function getCookie(request, name) {
+    const cookieHeader = request.headers.get("Cookie") || "";
+
+    for (const part of cookieHeader.split(";")) {
+        const separator = part.indexOf("=");
+
+        if (separator < 0) continue;
+
+        const key = part.slice(0, separator).trim();
+        const value = part.slice(separator + 1).trim();
+
+        if (key === name) return value;
+    }
+
+    return null;
+}
+
+function sessionCookie(token) {
+    return `${SESSION_COOKIE}=${token}; Path=/; Max-Age=${SESSION_LIFETIME_MS / 1000}; HttpOnly; Secure; SameSite=Lax`;
+}
+
+function clearSessionCookie() {
+    return `${SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
+}
+
+async function getSession(request, env) {
+    const token = getCookie(request, SESSION_COOKIE);
+
+    if (
+        !token ||
+        !/^[a-f0-9]{64}$/.test(token)
+    ) {
+        return null;
+    }
+
+    const tokenHash = await sha256(token);
+
+    return env.DB.prepare(`
+        SELECT
+            s.id AS session_id,
+            s.user_id,
+            s.expires_at,
+            u.email,
+            u.name,
+            u.status
+        FROM user_sessions s
+        INNER JOIN users u ON u.id = s.user_id
+        WHERE s.token_hash = ?
+        AND s.revoked_at IS NULL
+        AND julianday(s.expires_at) > julianday('now')
+        AND u.status = 'active'
+        LIMIT 1
+    `).bind(tokenHash).first();
+}
+
+async function verifyOtp(request, env, origin) {
+    if (!env.DB || !env.OTP_HASH_SECRET) {
+        return json({
+            success: false,
+            error: "SERVICE_NOT_CONFIGURED"
+        }, 503, origin);
+    }
+
+    const parsed = await readJson(request);
+
+    if (parsed.error) {
+        return json({
+            success: false,
+            error: parsed.error
+        }, parsed.status, origin);
+    }
+
+    const email = normalizeEmail(parsed.body.email);
+    const code = parsed.body.code;
+
+    if (!email) {
+        return json({
+            success: false,
+            error: "INVALID_EMAIL"
+        }, 400, origin);
+    }
+
+    if (
+        typeof code !== "string" ||
+        !/^\d{6}$/.test(code)
+    ) {
+        return json({
+            success: false,
+            error: "INVALID_CODE_FORMAT"
+        }, 400, origin);
+    }
+
+    const otp = await env.DB.prepare(`
+        SELECT id, code_hash, attempts
+        FROM email_otps
+        WHERE email = ?
+        AND consumed_at IS NULL
+        AND attempts < 5
+        AND julianday(expires_at) > julianday('now')
+        ORDER BY created_at DESC
+        LIMIT 1
+    `).bind(email).first();
+
+    if (!otp) {
+        return json({
+            success: false,
+            error: "OTP_INVALID_OR_EXPIRED"
+        }, 400, origin);
+    }
+
+    const suppliedHash = await hashOtp(
+        email,
+        code,
+        env.OTP_HASH_SECRET
+    );
+
+    if (suppliedHash !== otp.code_hash) {
+        await env.DB.prepare(`
+            UPDATE email_otps
+            SET
+                attempts = attempts + 1,
+                consumed_at = CASE
+                    WHEN attempts + 1 >= 5
+                    THEN CURRENT_TIMESTAMP
+                    ELSE consumed_at
+                END
+            WHERE id = ?
+            AND consumed_at IS NULL
+            AND attempts < 5
+            AND julianday(expires_at) > julianday('now')
+        `).bind(otp.id).run();
+
+        return json({
+            success: false,
+            error: "INVALID_OTP",
+            attempts_remaining: Math.max(
+                0,
+                4 - Number(otp.attempts || 0)
+            )
+        }, 400, origin);
+    }
+
+    const consumedAt = new Date().toISOString();
+
+    const consumeResult = await env.DB.prepare(`
+        UPDATE email_otps
+        SET consumed_at = ?
+        WHERE id = ?
+        AND email = ?
+        AND code_hash = ?
+        AND consumed_at IS NULL
+        AND attempts < 5
+        AND julianday(expires_at) > julianday('now')
+    `).bind(
+        consumedAt,
+        otp.id,
+        email,
+        suppliedHash
+    ).run();
+
+    if (!consumeResult.meta || consumeResult.meta.changes !== 1) {
+        return json({
+            success: false,
+            error: "OTP_INVALID_OR_EXPIRED"
+        }, 400, origin);
+    }
+
+    const proposedUserId = randomId();
+
+    await env.DB.prepare(`
+        INSERT OR IGNORE INTO users (id, email)
+        VALUES (?, ?)
+    `).bind(proposedUserId, email).run();
+
+    const user = await env.DB.prepare(`
+        SELECT id, email, name, status
+        FROM users
+        WHERE email = ?
+        LIMIT 1
+    `).bind(email).first();
+
+    if (!user || user.status !== "active") {
+        return json({
+            success: false,
+            error: "ACCOUNT_UNAVAILABLE"
+        }, 403, origin);
+    }
+
+    const token = randomToken();
+    const tokenHash = await sha256(token);
+    const sessionId = randomId();
+
+    const expiresAt = new Date(
+        Date.now() + SESSION_LIFETIME_MS
+    ).toISOString();
+
+    await env.DB.prepare(`
+        INSERT INTO user_sessions (
+            id,
+            user_id,
+            token_hash,
+            expires_at
+        ) VALUES (?, ?, ?, ?)
+    `).bind(
+        sessionId,
+        user.id,
+        tokenHash,
+        expiresAt
+    ).run();
+
+    const response = json({
+        success: true,
+        message: "AUTHENTICATED",
+        user: {
+            id: user.id,
+            email: user.email,
+            name: user.name
+        },
+        expires_in: SESSION_LIFETIME_MS / 1000
+    }, 200, origin);
+
+    response.headers.append(
+        "Set-Cookie",
+        sessionCookie(token)
+    );
+
+    return response;
+}
+
+async function getCurrentUser(request, env, origin) {
+    if (!env.DB) {
+        return json({
+            success: false,
+            error: "SERVICE_NOT_CONFIGURED"
+        }, 503, origin);
+    }
+
+    const session = await getSession(request, env);
+
+    if (!session) {
+        return json({
+            success: false,
+            error: "UNAUTHENTICATED"
+        }, 401, origin);
+    }
+
+    return json({
+        success: true,
+        user: {
+            id: session.user_id,
+            email: session.email,
+            name: session.name
+        },
+        expires_at: session.expires_at
+    }, 200, origin);
+}
+
+async function logout(request, env, origin) {
+    if (!env.DB) {
+        return json({
+            success: false,
+            error: "SERVICE_NOT_CONFIGURED"
+        }, 503, origin);
+    }
+
+    const token = getCookie(request, SESSION_COOKIE);
+
+    if (token && /^[a-f0-9]{64}$/.test(token)) {
+        const tokenHash = await sha256(token);
+
+        await env.DB.prepare(`
+            UPDATE user_sessions
+            SET revoked_at = CURRENT_TIMESTAMP
+            WHERE token_hash = ?
+            AND revoked_at IS NULL
+        `).bind(tokenHash).run();
+    }
+
+    const response = json({
+        success: true,
+        message: "LOGGED_OUT"
+    }, 200, origin);
+
+    response.headers.append(
+        "Set-Cookie",
+        clearSessionCookie()
+    );
+
+    return response;
+}
+
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
@@ -367,6 +691,7 @@ export default {
                 status: 204,
                 headers: {
                     "Access-Control-Allow-Origin": APP_ORIGIN,
+                    "Access-Control-Allow-Credentials": "true",
                     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
                     "Access-Control-Allow-Headers": "Content-Type",
                     "Access-Control-Max-Age": "86400",
@@ -375,36 +700,57 @@ export default {
             });
         }
 
-        if (
-            request.method === "GET" &&
-            url.pathname === "/api/health"
-        ) {
-            return json({
-                success: true,
-                service: "sourcemarket-api",
-                status: "online",
-                database_binding: Boolean(env.DB),
-                timestamp: new Date().toISOString()
-            }, 200, origin);
-        }
-
-        if (
-            request.method === "POST" &&
-            url.pathname === "/api/auth/request-code"
-        ) {
-            try {
-                return await requestOtp(request, env, origin);
-            } catch {
+        try {
+            if (
+                request.method === "GET" &&
+                url.pathname === "/api/health"
+            ) {
                 return json({
-                    success: false,
-                    error: "INTERNAL_ERROR"
-                }, 500, origin);
+                    success: true,
+                    service: "sourcemarket-api",
+                    status: "online",
+                    database_binding: Boolean(env.DB),
+                    timestamp: new Date().toISOString()
+                }, 200, origin);
             }
-        }
 
-        return json({
-            success: false,
-            error: "NOT_FOUND"
-        }, 404, origin);
+            if (
+                request.method === "POST" &&
+                url.pathname === "/api/auth/request-code"
+            ) {
+                return await requestOtp(request, env, origin);
+            }
+
+            if (
+                request.method === "POST" &&
+                url.pathname === "/api/auth/verify-code"
+            ) {
+                return await verifyOtp(request, env, origin);
+            }
+
+            if (
+                request.method === "GET" &&
+                url.pathname === "/api/auth/me"
+            ) {
+                return await getCurrentUser(request, env, origin);
+            }
+
+            if (
+                request.method === "POST" &&
+                url.pathname === "/api/auth/logout"
+            ) {
+                return await logout(request, env, origin);
+            }
+
+            return json({
+                success: false,
+                error: "NOT_FOUND"
+            }, 404, origin);
+        } catch {
+            return json({
+                success: false,
+                error: "INTERNAL_ERROR"
+            }, 500, origin);
+        }
     }
 };
