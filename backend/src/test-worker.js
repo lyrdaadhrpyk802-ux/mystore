@@ -421,7 +421,7 @@ async function createAdminPasswordHash(password) {
             {
                 name: "PBKDF2",
                 salt,
-                iterations: 600000,
+                iterations: 100000,
                 hash: "SHA-256"
             },
             key,
@@ -441,7 +441,7 @@ async function createAdminPasswordHash(password) {
             .replace(/=+$/g, "");
     };
 
-    return `pbkdf2_sha256$600000$${encode(salt)}$${encode(derived)}`;
+    return `pbkdf2_sha256$100000$${encode(salt)}$${encode(derived)}`;
 }
 
 async function testAdminAuth(env, db, email) {
