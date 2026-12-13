@@ -119,55 +119,72 @@
       </div>
 
       <!-- SOURCES MANAGEMENT -->
-      <div class="dash-card">
+      <div class="dash-card" id="product-manager">
         <div class="head">
-          <h3><svg><use href="#i-box"/></svg>مدیریت سورس‌ها</h3>
-          <button class="btn sm"><svg><use href="#i-plus"/></svg>افزودن سورس جدید</button>
+          <h3>مدیریت سورس‌ها</h3>
+          <button class="btn sm" id="product-add" type="button">افزودن محصول</button>
         </div>
+
+        <div class="pm-filters">
+          <input id="product-search" type="search" placeholder="جست‌وجوی محصول...">
+          <select id="product-category"><option value="">همه دسته‌ها</option></select>
+          <select id="product-status">
+            <option value="">همه وضعیت‌ها</option>
+            <option value="published">منتشرشده</option>
+            <option value="draft">پیش‌نویس</option>
+            <option value="disabled">غیرفعال</option>
+          </select>
+        </div>
+
         <table class="tbl">
-          <thead><tr><th>سورس</th><th>دسته</th><th>قیمت</th><th>فروش</th><th>امتیاز</th><th>وضعیت</th><th>عملیات</th></tr></thead>
-          <tbody>
+          <thead>
             <tr>
-              <td><div class="src"><div class="t"><svg><use href="#i-bot"/></svg></div><div><b>ربات پنل مدیریت گروه</b><small>ID: 1024</small></div></div></td>
-              <td>ربات تلگرام</td>
-              <td>۱۴۵,۰۰۰ ت</td>
-              <td>۳۲۰</td>
-              <td><span class="stars" style="display:inline-flex;align-items:center;gap:3px"><svg width="13" height="13"><use href="#i-bolt"/></svg>۴.۹</span></td>
-              <td><span class="status done">منتشر</span></td>
-              <td><div class="act"><a href="detail.html"><button title="مشاهده"><svg><use href="#i-eye"/></svg></button></a><button title="ویرایش"><svg><use href="#i-edit"/></svg></button><button title="حذف"><svg><use href="#i-trash"/></svg></button></div></td>
+              <th>محصول</th><th>دسته</th><th>قیمت</th>
+              <th>فروش</th><th>نسخه</th><th>وضعیت</th><th>عملیات</th>
             </tr>
-            <tr>
-              <td><div class="src"><div class="t"><svg><use href="#i-web"/></svg></div><div><b>سیستم فروشگاهی کامل</b><small>ID: 1018</small></div></div></td>
-              <td>وب‌سایت</td>
-              <td>۳۹۰,۰۰۰ ت</td>
-              <td>۲۱۰</td>
-              <td>۴.۸</td>
-              <td><span class="status done">منتشر</span></td>
-              <td><div class="act"><a href="detail.html"><button title="مشاهده"><svg><use href="#i-eye"/></svg></button></a><button title="ویرایش"><svg><use href="#i-edit"/></svg></button><button title="حذف"><svg><use href="#i-trash"/></svg></button></div></td>
-            </tr>
-            <tr>
-              <td><div class="src"><div class="t"><svg><use href="#i-code"/></svg></div><div><b>ربات پاسخگوی LLM</b><small>ID: 1090</small></div></div></td>
-              <td>هوش مصنوعی</td>
-              <td>۲۶۰,۰۰۰ ت</td>
-              <td>۹۸</td>
-              <td>۵.۰</td>
-              <td><span class="status wait">در انتظار بازبینی</span></td>
-              <td><div class="act"><button title="ویرایش"><svg><use href="#i-edit"/></svg></button><button title="تایید انتشار" style="background:#e7f7ec"><svg><use href="#i-check"/></svg></button></div></td>
-            </tr>
-            <tr>
-              <td><div class="src"><div class="t"><svg><use href="#i-mobile"/></svg></div><div><b>اپ والپیپر فلاتر</b><small>ID: 1085</small></div></div></td>
-              <td>اپ موبایل</td>
-              <td>۲۸۰,۰۰۰ ت</td>
-              <td>۱۵۰</td>
-              <td>۴.۶</td>
-              <td><span class="status done">منتشر</span></td>
-              <td><div class="act"><a href="detail.html"><button title="مشاهده"><svg><use href="#i-eye"/></svg></button></a><button title="ویرایش"><svg><use href="#i-edit"/></svg></button><button title="حذف"><svg><use href="#i-trash"/></svg></button></div></td>
-            </tr>
+          </thead>
+          <tbody id="product-rows">
+            <tr><td colspan="7">در حال دریافت محصولات...</td></tr>
           </tbody>
         </table>
       </div>
 
-      <!-- USERS -->
+      <dialog id="product-dialog" class="pm-dialog">
+        <form id="product-form">
+          <h3 id="product-modal-title">افزودن محصول</h3>
+          <input type="hidden" id="product-id">
+
+          <label>عنوان محصول
+            <input id="p-title" maxlength="120" required>
+          </label>
+          <label>توضیحات
+            <textarea id="p-description" rows="4" required></textarea>
+          </label>
+          <label>دسته‌بندی
+            <input id="p-category" maxlength="80" required>
+          </label>
+          <div class="pm-fields">
+            <label>قیمت
+              <input id="p-price" type="number" min="0" step="1" value="0">
+            </label>
+            <label>واحد پول
+              <input id="p-currency" maxlength="10" value="IRR" required>
+            </label>
+          </div>
+          <label>نسخه
+            <input id="p-version" maxlength="40">
+          </label>
+          <label class="pm-check">
+            <input id="p-free" type="checkbox"> محصول رایگان است
+          </label>
+          <div class="pm-actions">
+            <button class="btn sm" type="submit">ذخیره</button>
+            <button class="pm-action" id="product-cancel" type="button">انصراف</button>
+          </div>
+        </form>
+      </dialog>
+
+<!-- USERS -->
       <div class="dash-card">
         <div class="head"><h3><svg><use href="#i-users"/></svg>کاربران اخیر</h3><a href="#">همه کاربران</a></div>
         <table class="tbl">
@@ -204,5 +221,6 @@
 </footer>
 
 <script src="assets/admin.js" defer></script>
+<script src="assets/admin-products.js" defer></script>
 </body>
 </html>

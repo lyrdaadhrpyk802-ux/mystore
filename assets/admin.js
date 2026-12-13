@@ -269,7 +269,7 @@
             setStats(data.stats || {});
             setChart(data.sales_by_day || []);
             setPending(data.pending_orders || []);
-            setProducts(data.recent_products || []);
+            // Product management is rendered by admin-products.js.
             setUsers(data.recent_users || []);
 
             const adminName = document.querySelector(".dash-user b");

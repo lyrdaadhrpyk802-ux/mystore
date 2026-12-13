@@ -19,7 +19,7 @@ function json(data, status = 200, origin = null) {
     if (origin === APP_ORIGIN) {
         headers["Access-Control-Allow-Origin"] = APP_ORIGIN;
         headers["Access-Control-Allow-Credentials"] = "true";
-        headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
+        headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS";
         headers["Access-Control-Allow-Headers"] = "Content-Type";
         headers["Vary"] = "Origin";
     }
@@ -1086,6 +1086,406 @@ async function adminLogout(request, env, origin) {
 }
 
 
+
+function validateProduct(body, partial = false) {
+    const allowed = [
+        "title", "description", "category",
+        "price_amount", "currency", "is_free", "version"
+    ];
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return { error: "INVALID_PRODUCT_DATA" };
+    }
+
+    if (Object.keys(body).some(key => !allowed.includes(key))) {
+        return { error: "INVALID_PRODUCT_FIELDS" };
+    }
+
+    const values = {};
+    const limits = {
+        title: 120,
+        description: 5000,
+        category: 80,
+        currency: 3,
+        version: 40
+    };
+
+    for (const key of ["title", "description", "category", "currency", "version"]) {
+        if (partial && !(key in body)) continue;
+
+        const value = body[key];
+        if (typeof value !== "string") {
+            return { error: "INVALID_" + key.toUpperCase() };
+        }
+
+        const trimmed = value.trim();
+
+        if (
+            (key !== "version" && !trimmed) ||
+            trimmed.length > limits[key]
+        ) {
+            return { error: "INVALID_" + key.toUpperCase() };
+        }
+
+        values[key] = key === "currency"
+            ? trimmed.toUpperCase()
+            : trimmed;
+    }
+
+    if ("currency" in values && !/^[A-Z]{3}$/.test(values.currency)) {
+        return { error: "INVALID_CURRENCY" };
+    }
+
+    if (!partial || "price_amount" in body) {
+        const price = body.price_amount;
+
+        if (!Number.isSafeInteger(price) || price < 0) {
+            return { error: "INVALID_PRICE" };
+        }
+
+        values.price_amount = price;
+    }
+
+    if (!partial || "is_free" in body) {
+        const free = body.is_free;
+
+        if (
+            typeof free !== "boolean" &&
+            free !== 0 &&
+            free !== 1
+        ) {
+            return { error: "INVALID_FREE_STATE" };
+        }
+
+        values.is_free = free === true || free === 1 ? 1 : 0;
+    }
+
+    if (
+        values.is_free === 1 &&
+        values.price_amount !== undefined &&
+        values.price_amount !== 0
+    ) {
+        return { error: "FREE_PRODUCT_PRICE_MUST_BE_ZERO" };
+    }
+
+    if (
+        values.is_free === 0 &&
+        values.price_amount !== undefined &&
+        values.price_amount === 0
+    ) {
+        return { error: "PAID_PRODUCT_PRICE_MUST_BE_POSITIVE" };
+    }
+
+    return { values };
+}
+
+async function requireAdmin(request, env, origin) {
+    if (!env.DB || !env.ADMIN_EMAIL) {
+        return {
+            response: json({
+                success: false,
+                error: "ADMIN_SERVICE_NOT_CONFIGURED"
+            }, 503, origin)
+        };
+    }
+
+    const admin = await getAdminSession(request, env);
+
+    if (!admin) {
+        return {
+            response: json({
+                success: false,
+                error: "ADMIN_UNAUTHENTICATED"
+            }, 401, origin)
+        };
+    }
+
+    return { admin };
+}
+
+async function getAdminProducts(request, env, origin) {
+    const auth = await requireAdmin(request, env, origin);
+    if (auth.response) return auth.response;
+
+    const url = new URL(request.url);
+    const search = (url.searchParams.get("search") || "").trim().slice(0, 120);
+    const category = (url.searchParams.get("category") || "").trim().slice(0, 80);
+    const status = (url.searchParams.get("status") || "").trim();
+
+    if (status && !["draft", "published", "disabled"].includes(status)) {
+        return json({
+            success: false,
+            error: "INVALID_STATUS"
+        }, 400, origin);
+    }
+
+    let query = `
+        SELECT
+            p.id,
+            p.title,
+            p.description,
+            p.category,
+            p.price_amount,
+            p.currency,
+            p.is_free,
+            p.version,
+            p.status,
+            p.created_at,
+            p.updated_at,
+            (
+                SELECT COUNT(*)
+                FROM orders o
+                WHERE o.product_id = p.id
+                  AND o.status = 'paid'
+            ) AS sales,
+            (
+                SELECT COUNT(*)
+                FROM orders o
+                WHERE o.product_id = p.id
+            ) AS order_count,
+            (
+                SELECT COUNT(*)
+                FROM downloads d
+                WHERE d.product_id = p.id
+            ) AS download_count
+        FROM products p
+        WHERE 1 = 1
+    `;
+
+    const bindings = [];
+
+    if (search) {
+        query += " AND (p.title LIKE ? OR p.description LIKE ?)";
+        bindings.push(`%${search}%`, `%${search}%`);
+    }
+
+    if (category) {
+        query += " AND p.category = ?";
+        bindings.push(category);
+    }
+
+    if (status) {
+        query += " AND p.status = ?";
+        bindings.push(status);
+    }
+
+    query += " ORDER BY p.created_at DESC LIMIT 200";
+
+    const result = await env.DB.prepare(query)
+        .bind(...bindings)
+        .all();
+
+    const categories = await env.DB.prepare(`
+        SELECT DISTINCT category
+        FROM products
+        ORDER BY category ASC
+    `).all();
+
+    return json({
+        success: true,
+        products: result.results || [],
+        categories: (categories.results || []).map(row => row.category)
+    }, 200, origin);
+}
+
+async function createAdminProduct(request, env, origin) {
+    const auth = await requireAdmin(request, env, origin);
+    if (auth.response) return auth.response;
+
+    const parsed = await readJson(request, 16384);
+
+    if (parsed.error) {
+        return json({
+            success: false,
+            error: parsed.error
+        }, parsed.status, origin);
+    }
+
+    const validated = validateProduct(parsed.body);
+
+    if (validated.error) {
+        return json({
+            success: false,
+            error: validated.error
+        }, 400, origin);
+    }
+
+    const p = validated.values;
+    const id = randomId();
+
+    await env.DB.prepare(`
+        INSERT INTO products (
+            id,
+            title,
+            description,
+            category,
+            price_amount,
+            currency,
+            is_free,
+            version,
+            status
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft')
+    `).bind(
+        id,
+        p.title,
+        p.description,
+        p.category,
+        p.price_amount,
+        p.currency,
+        p.is_free,
+        p.version
+    ).run();
+
+    return json({
+        success: true,
+        product_id: id,
+        status: "draft"
+    }, 201, origin);
+}
+
+async function updateAdminProduct(request, env, origin, id) {
+    const auth = await requireAdmin(request, env, origin);
+    if (auth.response) return auth.response;
+
+    const parsed = await readJson(request, 16384);
+
+    if (parsed.error) {
+        return json({
+            success: false,
+            error: parsed.error
+        }, parsed.status, origin);
+    }
+
+    const validated = validateProduct(parsed.body, true);
+
+    if (validated.error) {
+        return json({
+            success: false,
+            error: validated.error
+        }, 400, origin);
+    }
+
+    const values = validated.values;
+    const keys = Object.keys(values);
+
+    if (!keys.length) {
+        return json({
+            success: false,
+            error: "EMPTY_UPDATE"
+        }, 400, origin);
+    }
+
+    const existing = await env.DB.prepare(`
+        SELECT
+            title, description, category,
+            price_amount, currency, is_free, version
+        FROM products
+        WHERE id = ?
+        LIMIT 1
+    `).bind(id).first();
+
+    if (!existing) {
+        return json({
+            success: false,
+            error: "PRODUCT_NOT_FOUND"
+        }, 404, origin);
+    }
+
+    const merged = validateProduct({
+        ...existing,
+        ...values
+    });
+
+    if (merged.error) {
+        return json({
+            success: false,
+            error: merged.error
+        }, 400, origin);
+    }
+
+    const assignments = keys.map(key => `${key} = ?`).join(", ");
+    const bindings = keys.map(key => values[key]);
+
+    await env.DB.prepare(`
+        UPDATE products
+        SET ${assignments}, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+    `).bind(...bindings, id).run();
+
+    return json({
+        success: true,
+        product_id: id
+    }, 200, origin);
+}
+
+async function changeAdminProductStatus(request, env, origin, id, status) {
+    const auth = await requireAdmin(request, env, origin);
+    if (auth.response) return auth.response;
+
+    const result = await env.DB.prepare(`
+        UPDATE products
+        SET status = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+    `).bind(status, id).run();
+
+    if (!result.meta || result.meta.changes === 0) {
+        return json({
+            success: false,
+            error: "PRODUCT_NOT_FOUND"
+        }, 404, origin);
+    }
+
+    return json({
+        success: true,
+        product_id: id,
+        status
+    }, 200, origin);
+}
+
+async function deleteAdminProduct(request, env, origin, id) {
+    const auth = await requireAdmin(request, env, origin);
+    if (auth.response) return auth.response;
+
+    const product = await env.DB.prepare(`
+        SELECT id FROM products WHERE id = ? LIMIT 1
+    `).bind(id).first();
+
+    if (!product) {
+        return json({
+            success: false,
+            error: "PRODUCT_NOT_FOUND"
+        }, 404, origin);
+    }
+
+    const history = await env.DB.prepare(`
+        SELECT
+            (SELECT COUNT(*) FROM orders WHERE product_id = ?) AS orders,
+            (SELECT COUNT(*) FROM downloads WHERE product_id = ?) AS downloads
+    `).bind(id, id).first();
+
+    if (
+        Number(history?.orders || 0) > 0 ||
+        Number(history?.downloads || 0) > 0
+    ) {
+        return json({
+            success: false,
+            error: "PRODUCT_HAS_HISTORY",
+            message: "این محصول سابقه سفارش یا دانلود دارد؛ آن را غیرفعال کنید."
+        }, 409, origin);
+    }
+
+    await env.DB.prepare(`
+        DELETE FROM products WHERE id = ?
+    `).bind(id).run();
+
+    return json({
+        success: true,
+        deleted: true,
+        product_id: id
+    }, 200, origin);
+}
+
 async function getAdminDashboard(request, env, origin) {
     if (!env.DB || !env.ADMIN_EMAIL) {
         return json({
@@ -1251,7 +1651,7 @@ export default {
         }
 
         if (
-            request.method === "POST" &&
+            ["POST", "PATCH", "DELETE"].includes(request.method) &&
             origin !== APP_ORIGIN
         ) {
             return json({
@@ -1270,7 +1670,7 @@ export default {
                 headers: {
                     "Access-Control-Allow-Origin": APP_ORIGIN,
                     "Access-Control-Allow-Credentials": "true",
-                    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
                     "Access-Control-Allow-Headers": "Content-Type",
                     "Access-Control-Max-Age": "86400",
                     "Vary": "Origin"
@@ -1326,6 +1726,51 @@ export default {
                 url.pathname === "/api/admin/login"
             ) {
                 return await adminLogin(request, env, origin);
+            }
+
+
+            if (
+                request.method === "GET" &&
+                url.pathname === "/api/admin/products"
+            ) {
+                return await getAdminProducts(request, env, origin);
+            }
+
+            if (
+                request.method === "POST" &&
+                url.pathname === "/api/admin/products"
+            ) {
+                return await createAdminProduct(request, env, origin);
+            }
+
+            const productMatch = url.pathname.match(
+                /^\/api\/admin\/products\/([a-f0-9-]{36})$/
+            );
+
+            if (productMatch && request.method === "PATCH") {
+                return await updateAdminProduct(
+                    request, env, origin, productMatch[1]
+                );
+            }
+
+            if (productMatch && request.method === "DELETE") {
+                return await deleteAdminProduct(
+                    request, env, origin, productMatch[1]
+                );
+            }
+
+            const productActionMatch = url.pathname.match(
+                /^\/api\/admin\/products\/([a-f0-9-]{36})\/(publish|disable)$/
+            );
+
+            if (productActionMatch && request.method === "POST") {
+                return await changeAdminProductStatus(
+                    request,
+                    env,
+                    origin,
+                    productActionMatch[1],
+                    productActionMatch[2] === "publish" ? "published" : "disabled"
+                );
             }
 
             if (

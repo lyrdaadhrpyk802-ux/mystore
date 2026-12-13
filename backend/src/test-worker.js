@@ -608,6 +608,188 @@ async function testAdminAuth(env, db, email) {
         );
     }
 
+
+    // Product management API tests
+    const productsUnauthorized = await apiRequest(
+        adminEnv,
+        "/api/admin/products",
+        "GET",
+        null,
+        null
+    );
+    assert(productsUnauthorized.status === 401, "PRODUCTS_UNAUTHENTICATED_ACCESS");
+
+    const productsAsUser = await apiRequest(
+        adminEnv,
+        "/api/admin/products",
+        "GET",
+        null,
+        userCookie
+    );
+    assert(productsAsUser.status !== 200, "PRODUCTS_NORMAL_USER_ACCESS");
+
+    const productPayload = {
+        title: "Phase 2 Test Product",
+        description: "Product management integration test",
+        category: "Testing",
+        price_amount: 1200,
+        currency: "IRR",
+        is_free: false,
+        version: "1.0.0"
+    };
+
+    const createProduct = await apiRequest(
+        adminEnv,
+        "/api/admin/products",
+        "POST",
+        productPayload,
+        adminCookie
+    );
+    const createProductData = await responseJson(createProduct);
+
+    assert(createProduct.status === 201, "PRODUCT_CREATE_FAILED");
+    assert(createProductData.success === true, "PRODUCT_CREATE_RESPONSE_INVALID");
+    assert(typeof createProductData.product_id === "string", "PRODUCT_ID_MISSING");
+
+    const productId = createProductData.product_id;
+    const productPath = `/api/admin/products/${productId}`;
+
+    const productList = await apiRequest(
+        adminEnv,
+        "/api/admin/products",
+        "GET",
+        null,
+        adminCookie
+    );
+    const productListData = await responseJson(productList);
+
+    assert(productList.status === 200, "PRODUCT_LIST_FAILED");
+    assert(productListData.success === true, "PRODUCT_LIST_RESPONSE_INVALID");
+    assert(Array.isArray(productListData.products), "PRODUCT_LIST_ARRAY_MISSING");
+    assert(
+        productListData.products.some(item => item.id === productId),
+        "CREATED_PRODUCT_NOT_IN_LIST"
+    );
+
+    const updateProduct = await apiRequest(
+        adminEnv,
+        productPath,
+        "PATCH",
+        { title: "Updated Phase 2 Product" },
+        adminCookie
+    );
+    assert(updateProduct.status === 200, "PRODUCT_UPDATE_FAILED");
+
+    const invalidProduct = await apiRequest(
+        adminEnv,
+        productPath,
+        "PATCH",
+        { price_amount: -1 },
+        adminCookie
+    );
+    assert(invalidProduct.status === 400, "PRODUCT_NEGATIVE_PRICE_ACCEPTED");
+
+    const unknownField = await apiRequest(
+        adminEnv,
+        productPath,
+        "PATCH",
+        { unexpected_field: "invalid" },
+        adminCookie
+    );
+    assert(unknownField.status === 400, "PRODUCT_UNKNOWN_FIELD_ACCEPTED");
+
+    const publishProduct = await apiRequest(
+        adminEnv,
+        `${productPath}/publish`,
+        "POST",
+        {},
+        adminCookie
+    );
+    assert(publishProduct.status === 200, "PRODUCT_PUBLISH_FAILED");
+
+    const disableProduct = await apiRequest(
+        adminEnv,
+        `${productPath}/disable`,
+        "POST",
+        {},
+        adminCookie
+    );
+    assert(disableProduct.status === 200, "PRODUCT_DISABLE_FAILED");
+
+    const disposableProduct = await apiRequest(
+        adminEnv,
+        "/api/admin/products",
+        "POST",
+        {
+            ...productPayload,
+            title: "Disposable Phase 2 Product"
+        },
+        adminCookie
+    );
+    const disposableData = await responseJson(disposableProduct);
+
+    assert(disposableProduct.status === 201, "DISPOSABLE_PRODUCT_CREATE_FAILED");
+
+    const disposableDelete = await apiRequest(
+        adminEnv,
+        `/api/admin/products/${disposableData.product_id}`,
+        "DELETE",
+        null,
+        adminCookie
+    );
+    assert(disposableDelete.status === 200, "PRODUCT_DELETE_FAILED");
+
+    const userRecord = await db.prepare(
+        "SELECT id FROM users WHERE email = ? LIMIT 1"
+    ).bind(email).first();
+
+    assert(userRecord?.id, "PRODUCT_TEST_USER_NOT_FOUND");
+
+    const historyOrderId = crypto.randomUUID();
+
+    await db.prepare(`
+        INSERT INTO orders (
+            id, user_id, product_id, product_title,
+            amount, currency, status
+        )
+        VALUES (?, ?, ?, ?, ?, ?, 'pending_review')
+    `).bind(
+        historyOrderId,
+        userRecord.id,
+        productId,
+        "Updated Phase 2 Product",
+        1200,
+        "IRR"
+    ).run();
+
+    const protectedDelete = await apiRequest(
+        adminEnv,
+        productPath,
+        "DELETE",
+        null,
+        adminCookie
+    );
+    const protectedDeleteData = await responseJson(protectedDelete);
+
+    assert(protectedDelete.status === 409, "PRODUCT_WITH_HISTORY_DELETED");
+    assert(
+        protectedDeleteData.error === "PRODUCT_HAS_HISTORY",
+        "PRODUCT_HISTORY_ERROR_INVALID"
+    );
+
+    await db.prepare(
+        "DELETE FROM orders WHERE id = ?"
+    ).bind(historyOrderId).run();
+
+    const finalDelete = await apiRequest(
+        adminEnv,
+        productPath,
+        "DELETE",
+        null,
+        adminCookie
+    );
+    assert(finalDelete.status === 200, "PRODUCT_DELETE_AFTER_CLEANUP_FAILED");
+
     const normalMe = await apiRequest(
         adminEnv,
         "/api/auth/me",

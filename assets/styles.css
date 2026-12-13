@@ -1441,3 +1441,29 @@ html{font-size:clamp(14px, 2.2vw, 16px)}
 }
 
 /* Site stays light always — dark mode intentionally disabled */
+
+
+/* Product management */
+.pm-filters{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 18px}
+.pm-filters input,.pm-filters select,.pm-dialog input,.pm-dialog textarea{
+  border:1px solid var(--line);border-radius:8px;padding:10px;
+  background:var(--card);color:var(--ink);font:inherit;max-width:100%
+}
+.pm-filters input{flex:1;min-width:180px}
+.pm-dialog{width:min(520px,calc(100% - 24px));max-height:90vh;
+  overflow:auto;border:1px solid var(--line);border-radius:14px;
+  padding:22px;background:var(--card);color:var(--ink)}
+.pm-dialog::backdrop{background:rgba(0,0,0,.55)}
+.pm-dialog h3{margin:0 0 18px}
+.pm-dialog label{display:flex;flex-direction:column;gap:7px;margin:12px 0;font-size:13px}
+.pm-dialog input,.pm-dialog textarea{width:100%;box-sizing:border-box}
+.pm-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pm-dialog .pm-check{flex-direction:row;align-items:center}
+.pm-dialog .pm-check input{width:auto}
+.pm-actions{display:flex;gap:6px;flex-wrap:wrap}
+.pm-action{border:1px solid var(--line);border-radius:7px;padding:7px 10px;
+  background:var(--card);color:var(--ink);font:inherit;font-size:11px;cursor:pointer}
+.pm-action.danger{color:var(--red)}
+#product-rows td{vertical-align:middle}
+#product-rows small{color:var(--ink-soft);font-size:10px}
+@media(max-width:520px){.pm-fields{grid-template-columns:1fr}}
