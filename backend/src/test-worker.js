@@ -1120,7 +1120,16 @@ async function testAdminAuth(env, db, email) {
         adminCookie
     );
 
-    assert(uploadResponse.status === 200, "PHASE4_ADMIN_UPLOAD_FAILED");
+    if (uploadResponse.status !== 200) {
+        const uploadErrorBody = await uploadResponse.clone()
+            .text()
+            .catch(() => "");
+
+        throw new Error(
+            `PHASE4_ADMIN_UPLOAD_FAILED_STATUS_${uploadResponse.status}: ` +
+            uploadErrorBody.slice(0, 1200)
+        );
+    }
 
     const uploadData = await responseJson(uploadResponse);
     assert(uploadData.success === true, "PHASE4_UPLOAD_RESPONSE_INVALID");
