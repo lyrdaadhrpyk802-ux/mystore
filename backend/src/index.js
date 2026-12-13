@@ -1486,6 +1486,386 @@ async function deleteAdminProduct(request, env, origin, id) {
     }, 200, origin);
 }
 
+
+// ============================================
+// PHASE 3 - ORDERS AND PAYMENTS
+// ============================================
+
+async function readOrderBody(request) {
+    if (!/^application\/json(?:\s*;|\s*$)/i.test(
+        request.headers.get("Content-Type") || ""
+    )) {
+        return { error: "UNSUPPORTED_CONTENT_TYPE", status: 415 };
+    }
+
+    const length = Number(request.headers.get("Content-Length") || 0);
+    if (!Number.isFinite(length) || length > 4096) {
+        return { error: "REQUEST_TOO_LARGE", status: 413 };
+    }
+
+    try {
+        const body = await request.json();
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return { error: "INVALID_REQUEST_BODY", status: 400 };
+        }
+        return { body };
+    } catch {
+        return { error: "INVALID_REQUEST_BODY", status: 400 };
+    }
+}
+
+async function createOrder(request, env, origin) {
+    if (!env.DB) {
+        return json({ success: false, error: "SERVICE_NOT_CONFIGURED" }, 503, origin);
+    }
+
+    const user = await getSession(request, env);
+    if (!user) {
+        return json({ success: false, error: "UNAUTHENTICATED" }, 401, origin);
+    }
+
+    const parsed = await readOrderBody(request);
+    if (parsed.error) {
+        return json({ success: false, error: parsed.error }, parsed.status, origin);
+    }
+
+    const productId = parsed.body.product_id;
+    if (typeof productId !== "string" || !/^[a-f0-9-]{36}$/i.test(productId)) {
+        return json({ success: false, error: "INVALID_PRODUCT_ID" }, 400, origin);
+    }
+
+    const product = await env.DB.prepare(`
+        SELECT id, title, price_amount, currency, is_free
+        FROM products
+        WHERE id = ? AND status = 'published'
+        LIMIT 1
+    `).bind(productId).first();
+
+    if (!product) {
+        return json({ success: false, error: "PRODUCT_NOT_AVAILABLE" }, 404, origin);
+    }
+
+    const orderId = randomId();
+    const isFree = Number(product.is_free) === 1;
+    const status = isFree ? "paid" : "pending_payment";
+
+    const statements = [
+        env.DB.prepare(`
+            INSERT INTO orders (
+                id, user_id, product_id, product_title,
+                amount, currency, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+            orderId,
+            user.user_id,
+            product.id,
+            product.title,
+            Number(product.price_amount),
+            product.currency,
+            status
+        )
+    ];
+
+    if (isFree) {
+        statements.push(env.DB.prepare(`
+            INSERT INTO downloads (
+                id, order_id, user_id, product_id
+            ) VALUES (?, ?, ?, ?)
+        `).bind(randomId(), orderId, user.user_id, product.id));
+    }
+
+    await env.DB.batch(statements);
+
+    return json({
+        success: true,
+        order_id: orderId,
+        status,
+        amount: Number(product.price_amount),
+        currency: product.currency
+    }, 201, origin);
+}
+
+async function getUserOrders(request, env, origin) {
+    if (!env.DB) {
+        return json({ success: false, error: "SERVICE_NOT_CONFIGURED" }, 503, origin);
+    }
+
+    const user = await getSession(request, env);
+    if (!user) {
+        return json({ success: false, error: "UNAUTHENTICATED" }, 401, origin);
+    }
+
+    const result = await env.DB.prepare(`
+        SELECT
+            o.id, o.product_id, o.product_title, o.amount,
+            o.currency, o.status, o.created_at, o.updated_at,
+            p.status AS payment_status,
+            p.tracking_code, p.card_last_four, p.paid_at,
+            d.download_count, d.last_download_at
+        FROM orders o
+        LEFT JOIN payments p ON p.order_id = o.id
+        LEFT JOIN downloads d ON d.order_id = o.id
+        WHERE o.user_id = ?
+        ORDER BY o.created_at DESC
+        LIMIT 100
+    `).bind(user.user_id).all();
+
+    return json({
+        success: true,
+        orders: result.results || []
+    }, 200, origin);
+}
+
+async function submitOrderPayment(request, env, origin, orderId) {
+    if (!env.DB) {
+        return json({ success: false, error: "SERVICE_NOT_CONFIGURED" }, 503, origin);
+    }
+
+    const user = await getSession(request, env);
+    if (!user) {
+        return json({ success: false, error: "UNAUTHENTICATED" }, 401, origin);
+    }
+
+    const parsed = await readOrderBody(request);
+    if (parsed.error) {
+        return json({ success: false, error: parsed.error }, parsed.status, origin);
+    }
+
+    const trackingCode = parsed.body.tracking_code;
+    const cardLastFour = parsed.body.card_last_four;
+    const paidAt = parsed.body.paid_at ?? null;
+
+    if (
+        typeof trackingCode !== "string" ||
+        trackingCode.trim().length < 3 ||
+        trackingCode.trim().length > 64
+    ) {
+        return json({ success: false, error: "INVALID_TRACKING_CODE" }, 400, origin);
+    }
+
+    if (
+        typeof cardLastFour !== "string" ||
+        !/^\d{4}$/.test(cardLastFour)
+    ) {
+        return json({ success: false, error: "INVALID_CARD_LAST_FOUR" }, 400, origin);
+    }
+
+    if (
+        paidAt !== null &&
+        (typeof paidAt !== "string" || !Number.isFinite(Date.parse(paidAt)))
+    ) {
+        return json({ success: false, error: "INVALID_PAID_AT" }, 400, origin);
+    }
+
+    const paymentId = randomId();
+
+    const results = await env.DB.batch([
+        env.DB.prepare(`
+            UPDATE orders
+            SET status = 'pending_review',
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+              AND user_id = ?
+              AND status = 'pending_payment'
+              AND NOT EXISTS (
+                  SELECT 1 FROM payments WHERE order_id = ?
+              )
+        `).bind(orderId, user.user_id, orderId),
+
+        env.DB.prepare(`
+            INSERT INTO payments (
+                id, order_id, tracking_code,
+                card_last_four, paid_at, status
+            )
+            SELECT ?, ?, ?, ?, ?, 'pending'
+            WHERE EXISTS (
+                SELECT 1 FROM orders
+                WHERE id = ? AND user_id = ? AND status = 'pending_review'
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM payments WHERE order_id = ?
+            )
+        `).bind(
+            paymentId,
+            orderId,
+            trackingCode.trim(),
+            cardLastFour,
+            paidAt,
+            orderId,
+            user.user_id,
+            orderId
+        )
+    ]);
+
+    if (
+        Number(results?.[0]?.meta?.changes || 0) !== 1 ||
+        Number(results?.[1]?.meta?.changes || 0) !== 1
+    ) {
+        return json({
+            success: false,
+            error: "ORDER_NOT_PAYABLE"
+        }, 409, origin);
+    }
+
+    return json({
+        success: true,
+        message: "PAYMENT_SUBMITTED",
+        payment_id: paymentId,
+        status: "pending_review"
+    }, 201, origin);
+}
+
+async function getAdminOrders(request, env, origin) {
+    const auth = await requireAdmin(request, env, origin);
+    if (auth.response) return auth.response;
+
+    const url = new URL(request.url);
+    const status = (url.searchParams.get("status") || "").trim();
+
+    const allowed = [
+        "pending_payment", "pending_review",
+        "paid", "rejected", "cancelled"
+    ];
+
+    if (status && !allowed.includes(status)) {
+        return json({ success: false, error: "INVALID_STATUS" }, 400, origin);
+    }
+
+    const query = `
+        SELECT
+            o.id, o.user_id, u.email, u.name,
+            o.product_id, o.product_title, o.amount,
+            o.currency, o.status, o.created_at, o.updated_at,
+            p.id AS payment_id, p.tracking_code,
+            p.card_last_four, p.paid_at,
+            p.status AS payment_status,
+            p.admin_note, p.reviewed_at
+        FROM orders o
+        INNER JOIN users u ON u.id = o.user_id
+        LEFT JOIN payments p ON p.order_id = o.id
+        ${status ? "WHERE o.status = ?" : ""}
+        ORDER BY
+            CASE WHEN o.status = 'pending_review' THEN 0 ELSE 1 END,
+            o.created_at DESC
+        LIMIT 200
+    `;
+
+    const result = status
+        ? await env.DB.prepare(query).bind(status).all()
+        : await env.DB.prepare(query).all();
+
+    return json({
+        success: true,
+        orders: result.results || []
+    }, 200, origin);
+}
+
+async function getAdminOrderDetails(request, env, origin, orderId) {
+    const auth = await requireAdmin(request, env, origin);
+    if (auth.response) return auth.response;
+
+    const order = await env.DB.prepare(`
+        SELECT
+            o.id, o.user_id, u.email, u.name,
+            o.product_id, o.product_title, o.amount,
+            o.currency, o.status, o.created_at, o.updated_at,
+            p.id AS payment_id, p.tracking_code,
+            p.card_last_four, p.paid_at,
+            p.status AS payment_status,
+            p.admin_note, p.reviewed_at,
+            d.download_count, d.last_download_at
+        FROM orders o
+        INNER JOIN users u ON u.id = o.user_id
+        LEFT JOIN payments p ON p.order_id = o.id
+        LEFT JOIN downloads d ON d.order_id = o.id
+        WHERE o.id = ?
+        LIMIT 1
+    `).bind(orderId).first();
+
+    if (!order) {
+        return json({ success: false, error: "ORDER_NOT_FOUND" }, 404, origin);
+    }
+
+    return json({ success: true, order }, 200, origin);
+}
+
+async function reviewAdminOrder(request, env, origin, orderId, decision) {
+    const auth = await requireAdmin(request, env, origin);
+    if (auth.response) return auth.response;
+
+    const parsed = await readOrderBody(request);
+    if (parsed.error) {
+        return json({ success: false, error: parsed.error }, parsed.status, origin);
+    }
+
+    const note = parsed.body.admin_note ?? null;
+    if (note !== null && (typeof note !== "string" || note.length > 500)) {
+        return json({ success: false, error: "INVALID_ADMIN_NOTE" }, 400, origin);
+    }
+
+    const paymentStatus = decision === "approve" ? "approved" : "rejected";
+    const orderStatus = decision === "approve" ? "paid" : "rejected";
+
+    const statements = [
+        env.DB.prepare(`
+            UPDATE payments
+            SET status = ?,
+                admin_note = ?,
+                reviewed_at = CURRENT_TIMESTAMP
+            WHERE order_id = ?
+              AND status = 'pending'
+              AND EXISTS (
+                  SELECT 1 FROM orders
+                  WHERE id = ? AND status = 'pending_review'
+              )
+        `).bind(paymentStatus, note, orderId, orderId),
+
+        env.DB.prepare(`
+            UPDATE orders
+            SET status = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+              AND status = 'pending_review'
+              AND EXISTS (
+                  SELECT 1 FROM payments
+                  WHERE order_id = ? AND status = ?
+              )
+        `).bind(orderStatus, orderId, orderId, paymentStatus)
+    ];
+
+    if (decision === "approve") {
+        statements.push(env.DB.prepare(`
+            INSERT INTO downloads (
+                id, order_id, user_id, product_id
+            )
+            SELECT ?, id, user_id, product_id
+            FROM orders
+            WHERE id = ? AND status = 'paid'
+            ON CONFLICT(order_id) DO NOTHING
+        `).bind(randomId(), orderId));
+    }
+
+    const results = await env.DB.batch(statements);
+
+    if (
+        Number(results?.[0]?.meta?.changes || 0) !== 1 ||
+        Number(results?.[1]?.meta?.changes || 0) !== 1
+    ) {
+        return json({
+            success: false,
+            error: "ORDER_NOT_REVIEWABLE"
+        }, 409, origin);
+    }
+
+    return json({
+        success: true,
+        order_id: orderId,
+        status: orderStatus,
+        payment_status: paymentStatus
+    }, 200, origin);
+}
+
+
 async function getAdminDashboard(request, env, origin) {
     if (!env.DB || !env.ADMIN_EMAIL) {
         return json({
@@ -1770,6 +2150,62 @@ export default {
                     origin,
                     productActionMatch[1],
                     productActionMatch[2] === "publish" ? "published" : "disabled"
+                );
+            }
+
+
+            if (
+                request.method === "POST" &&
+                url.pathname === "/api/orders"
+            ) {
+                return await createOrder(request, env, origin);
+            }
+
+            if (
+                request.method === "GET" &&
+                url.pathname === "/api/orders"
+            ) {
+                return await getUserOrders(request, env, origin);
+            }
+
+            const userPaymentMatch = url.pathname.match(
+                /^\/api\/orders\/([a-f0-9-]{36})\/payment$/
+            );
+
+            if (userPaymentMatch && request.method === "POST") {
+                return await submitOrderPayment(
+                    request, env, origin, userPaymentMatch[1]
+                );
+            }
+
+            if (
+                request.method === "GET" &&
+                url.pathname === "/api/admin/orders"
+            ) {
+                return await getAdminOrders(request, env, origin);
+            }
+
+            const adminOrderActionMatch = url.pathname.match(
+                /^\/api\/admin\/orders\/([a-f0-9-]{36})\/(approve|reject)$/
+            );
+
+            if (adminOrderActionMatch && request.method === "POST") {
+                return await reviewAdminOrder(
+                    request,
+                    env,
+                    origin,
+                    adminOrderActionMatch[1],
+                    adminOrderActionMatch[2]
+                );
+            }
+
+            const adminOrderMatch = url.pathname.match(
+                /^\/api\/admin\/orders\/([a-f0-9-]{36})$/
+            );
+
+            if (adminOrderMatch && request.method === "GET") {
+                return await getAdminOrderDetails(
+                    request, env, origin, adminOrderMatch[1]
                 );
             }
 

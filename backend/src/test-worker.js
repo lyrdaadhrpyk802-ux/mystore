@@ -790,6 +790,322 @@ async function testAdminAuth(env, db, email) {
     );
     assert(finalDelete.status === 200, "PRODUCT_DELETE_AFTER_CLEANUP_FAILED");
 
+
+    // Phase 3: Orders and Payments integration tests
+    const orderProductResponse = await apiRequest(
+        adminEnv,
+        "/api/admin/products",
+        "POST",
+        {
+            title: "Phase 3 Order Test Product",
+            description: "Orders and payments integration test",
+            category: "Testing",
+            price_amount: 2500,
+            currency: "IRR",
+            is_free: false,
+            version: "1.0.0"
+        },
+        adminCookie
+    );
+
+    const orderProductData = await responseJson(orderProductResponse);
+    assert(orderProductResponse.status === 201, "ORDER_TEST_PRODUCT_CREATE_FAILED");
+
+    const orderProductId = orderProductData.product_id;
+    assert(typeof orderProductId === "string", "ORDER_TEST_PRODUCT_ID_MISSING");
+
+    const orderProductPublish = await apiRequest(
+        adminEnv,
+        `/api/admin/products/${orderProductId}/publish`,
+        "POST",
+        {},
+        adminCookie
+    );
+    assert(orderProductPublish.status === 200, "ORDER_TEST_PRODUCT_PUBLISH_FAILED");
+
+    const ordersUnauthorized = await apiRequest(
+        adminEnv,
+        "/api/orders",
+        "GET",
+        null,
+        null
+    );
+    assert(ordersUnauthorized.status === 401, "USER_ORDERS_UNAUTHENTICATED_ACCESS");
+
+    const createOrderResponse = await apiRequest(
+        adminEnv,
+        "/api/orders",
+        "POST",
+        { product_id: orderProductId },
+        userCookie
+    );
+
+    const createOrderData = await responseJson(createOrderResponse);
+    assert(
+        [200, 201].includes(createOrderResponse.status),
+        "ORDER_CREATE_FAILED"
+    );
+    assert(createOrderData.success === true, "ORDER_CREATE_RESPONSE_INVALID");
+
+    const orderRecord = await db.prepare(`
+        SELECT id, amount, currency, status
+        FROM orders
+        WHERE user_id = ? AND product_id = ?
+        ORDER BY created_at DESC
+        LIMIT 1
+    `).bind(userRecord.id, orderProductId).first();
+
+    assert(orderRecord?.id, "ORDER_DATABASE_RECORD_MISSING");
+    assert(orderRecord.amount === 2500, "ORDER_AMOUNT_NOT_FROM_DATABASE");
+    assert(orderRecord.currency === "IRR", "ORDER_CURRENCY_INVALID");
+    assert(orderRecord.status === "pending_payment", "ORDER_INITIAL_STATUS_INVALID");
+
+    const userOrdersResponse = await apiRequest(
+        adminEnv,
+        "/api/orders",
+        "GET",
+        null,
+        userCookie
+    );
+    const userOrdersData = await responseJson(userOrdersResponse);
+
+    assert(userOrdersResponse.status === 200, "USER_ORDERS_REQUEST_FAILED");
+    assert(
+        Array.isArray(userOrdersData.orders) &&
+        userOrdersData.orders.some(item => item.id === orderRecord.id),
+        "USER_ORDER_NOT_IN_OWN_LIST"
+    );
+
+    const paymentPayload = {
+        tracking_code: "PHASE3-TRACK-001",
+        card_last_four: "1234",
+        paid_at: "2026-12-14T00:00:00.000Z"
+    };
+
+    const paymentResponse = await apiRequest(
+        adminEnv,
+        `/api/orders/${orderRecord.id}/payment`,
+        "POST",
+        paymentPayload,
+        userCookie
+    );
+
+    assert(
+        [200, 201].includes(paymentResponse.status),
+        "ORDER_PAYMENT_SUBMISSION_FAILED"
+    );
+
+    const paymentRecord = await db.prepare(`
+        SELECT id, tracking_code, card_last_four, status
+        FROM payments
+        WHERE order_id = ?
+        LIMIT 1
+    `).bind(orderRecord.id).first();
+
+    assert(paymentRecord?.id, "ORDER_PAYMENT_RECORD_MISSING");
+    assert(paymentRecord.tracking_code === paymentPayload.tracking_code, "PAYMENT_TRACKING_CODE_INVALID");
+    assert(paymentRecord.card_last_four === "1234", "PAYMENT_CARD_LAST_FOUR_INVALID");
+    assert(paymentRecord.status === "pending", "PAYMENT_INITIAL_STATUS_INVALID");
+
+    const duplicatePayment = await apiRequest(
+        adminEnv,
+        `/api/orders/${orderRecord.id}/payment`,
+        "POST",
+        {
+            tracking_code: "PHASE3-TRACK-DUPLICATE",
+            card_last_four: "5678"
+        },
+        userCookie
+    );
+    assert(duplicatePayment.status === 409, "DUPLICATE_PAYMENT_ACCEPTED");
+
+    const adminOrdersUnauthorized = await apiRequest(
+        adminEnv,
+        "/api/admin/orders",
+        "GET",
+        null,
+        null
+    );
+    assert(adminOrdersUnauthorized.status === 401, "ADMIN_ORDERS_UNAUTHENTICATED_ACCESS");
+
+    const adminOrdersAsUser = await apiRequest(
+        adminEnv,
+        "/api/admin/orders",
+        "GET",
+        null,
+        userCookie
+    );
+    assert(adminOrdersAsUser.status !== 200, "NORMAL_USER_ADMIN_ORDERS_ACCESS");
+
+    const adminOrdersResponse = await apiRequest(
+        adminEnv,
+        "/api/admin/orders?status=pending_review",
+        "GET",
+        null,
+        adminCookie
+    );
+    const adminOrdersData = await responseJson(adminOrdersResponse);
+
+    assert(adminOrdersResponse.status === 200, "ADMIN_ORDERS_LIST_FAILED");
+    assert(
+        Array.isArray(adminOrdersData.orders) &&
+        adminOrdersData.orders.some(item => item.id === orderRecord.id),
+        "ORDER_MISSING_FROM_ADMIN_LIST"
+    );
+
+    const orderDetailsResponse = await apiRequest(
+        adminEnv,
+        `/api/admin/orders/${orderRecord.id}`,
+        "GET",
+        null,
+        adminCookie
+    );
+    const orderDetailsData = await responseJson(orderDetailsResponse);
+
+    assert(orderDetailsResponse.status === 200, "ADMIN_ORDER_DETAILS_FAILED");
+    assert(orderDetailsData.order?.id === orderRecord.id, "ADMIN_ORDER_DETAILS_INVALID");
+
+    const approveResponse = await apiRequest(
+        adminEnv,
+        `/api/admin/orders/${orderRecord.id}/approve`,
+        "POST",
+        { admin_note: "Phase 3 approval test" },
+        adminCookie
+    );
+    assert(approveResponse.status === 200, "ORDER_APPROVAL_FAILED");
+
+    const approvedOrder = await db.prepare(`
+        SELECT status FROM orders WHERE id = ?
+    `).bind(orderRecord.id).first();
+
+    const approvedPayment = await db.prepare(`
+        SELECT status, admin_note FROM payments WHERE order_id = ?
+    `).bind(orderRecord.id).first();
+
+    const downloadRecord = await db.prepare(`
+        SELECT order_id, user_id, product_id
+        FROM downloads
+        WHERE order_id = ?
+    `).bind(orderRecord.id).first();
+
+    assert(approvedOrder?.status === "paid", "ORDER_NOT_MARKED_PAID");
+    assert(approvedPayment?.status === "approved", "PAYMENT_NOT_APPROVED");
+    assert(approvedPayment?.admin_note === "Phase 3 approval test", "APPROVAL_NOTE_NOT_SAVED");
+    assert(downloadRecord?.order_id === orderRecord.id, "APPROVAL_DOWNLOAD_RECORD_MISSING");
+
+    const duplicateApproval = await apiRequest(
+        adminEnv,
+        `/api/admin/orders/${orderRecord.id}/approve`,
+        "POST",
+        {},
+        adminCookie
+    );
+    assert(duplicateApproval.status === 409, "DUPLICATE_APPROVAL_ACCEPTED");
+
+    const rejectPaidOrder = await apiRequest(
+        adminEnv,
+        `/api/admin/orders/${orderRecord.id}/reject`,
+        "POST",
+        {},
+        adminCookie
+    );
+    assert(rejectPaidOrder.status === 409, "PAID_ORDER_REJECTED");
+
+    // Create a second order to verify the rejection path.
+    const secondOrderResponse = await apiRequest(
+        adminEnv,
+        "/api/orders",
+        "POST",
+        { product_id: orderProductId },
+        userCookie
+    );
+    assert(
+        [200, 201].includes(secondOrderResponse.status),
+        "SECOND_ORDER_CREATE_FAILED"
+    );
+
+    const secondOrder = await db.prepare(`
+        SELECT id FROM orders
+        WHERE user_id = ? AND product_id = ? AND status = 'pending_payment'
+        ORDER BY created_at DESC
+        LIMIT 1
+    `).bind(userRecord.id, orderProductId).first();
+
+    assert(secondOrder?.id, "SECOND_ORDER_DATABASE_RECORD_MISSING");
+
+    const secondPaymentResponse = await apiRequest(
+        adminEnv,
+        `/api/orders/${secondOrder.id}/payment`,
+        "POST",
+        {
+            tracking_code: "PHASE3-TRACK-002",
+            card_last_four: "9876"
+        },
+        userCookie
+    );
+    assert(
+        [200, 201].includes(secondPaymentResponse.status),
+        "SECOND_PAYMENT_SUBMISSION_FAILED"
+    );
+
+    const rejectResponse = await apiRequest(
+        adminEnv,
+        `/api/admin/orders/${secondOrder.id}/reject`,
+        "POST",
+        { admin_note: "Phase 3 rejection test" },
+        adminCookie
+    );
+    assert(rejectResponse.status === 200, "ORDER_REJECTION_FAILED");
+
+    const rejectedOrder = await db.prepare(`
+        SELECT status FROM orders WHERE id = ?
+    `).bind(secondOrder.id).first();
+
+    const rejectedPayment = await db.prepare(`
+        SELECT status, admin_note FROM payments WHERE order_id = ?
+    `).bind(secondOrder.id).first();
+
+    assert(rejectedOrder?.status === "rejected", "ORDER_NOT_MARKED_REJECTED");
+    assert(rejectedPayment?.status === "rejected", "PAYMENT_NOT_REJECTED");
+    assert(rejectedPayment?.admin_note === "Phase 3 rejection test", "REJECTION_NOTE_NOT_SAVED");
+
+    const duplicateRejection = await apiRequest(
+        adminEnv,
+        `/api/admin/orders/${secondOrder.id}/reject`,
+        "POST",
+        {},
+        adminCookie
+    );
+    assert(duplicateRejection.status === 409, "DUPLICATE_REJECTION_ACCEPTED");
+
+    const secondPaymentAgain = await apiRequest(
+        adminEnv,
+        `/api/orders/${secondOrder.id}/payment`,
+        "POST",
+        paymentPayload,
+        userCookie
+    );
+    assert(secondPaymentAgain.status === 409, "REJECTED_ORDER_PAYMENT_RESUBMITTED");
+
+    // Cleanup Phase 3 test records.
+    await db.prepare("DELETE FROM downloads WHERE order_id IN (?, ?)")
+        .bind(orderRecord.id, secondOrder.id).run();
+
+    await db.prepare("DELETE FROM payments WHERE order_id IN (?, ?)")
+        .bind(orderRecord.id, secondOrder.id).run();
+
+    await db.prepare("DELETE FROM orders WHERE id IN (?, ?)")
+        .bind(orderRecord.id, secondOrder.id).run();
+
+    const deleteOrderProduct = await apiRequest(
+        adminEnv,
+        `/api/admin/products/${orderProductId}`,
+        "DELETE",
+        null,
+        adminCookie
+    );
+    assert(deleteOrderProduct.status === 200, "ORDER_TEST_PRODUCT_CLEANUP_FAILED");
+
     const normalMe = await apiRequest(
         adminEnv,
         "/api/auth/me",

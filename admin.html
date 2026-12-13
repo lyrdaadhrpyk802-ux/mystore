@@ -106,18 +106,36 @@
       </div>
 
       <!-- PENDING ORDERS -->
-      <div class="dash-card">
-        <div class="head"><h3><svg><use href="#i-receipt"/></svg>سفارش‌های در انتظار تایید (کارت‌به‌کارت)</h3><a href="#">همه سفارش‌ها</a></div>
-        <table class="tbl">
-          <thead><tr><th>شماره</th><th>کاربر</th><th>سورس</th><th>مبلغ</th><th>۴ رقم آخر</th><th>زمان</th><th>وضعیت</th><th>تایید</th></tr></thead>
-          <tbody>
-            <tr><td>SM-۸۸۴۲</td><td>علی رضایی</td><td>ربات پنل مدیریت گروه</td><td><b>۱۶۵,۰۰۰</b> ت</td><td><span style="font-family:monospace">۸۸۲۱</span></td><td>۱۴:۳۲</td><td><span class="status wait">در انتظار</span></td><td><div class="act"><button title="تایید" style="background:#e7f7ec"><svg><use href="#i-check"/></svg></button><button title="رد" style="background:var(--red-soft)"><svg><use href="#i-x"/></svg></button></div></td></tr>
-            <tr><td>SM-۸۸۴۱</td><td>مریم کریمی</td><td>سیستم فروشگاهی کامل</td><td><b>۳۹۰,۰۰۰</b> ت</td><td><span style="font-family:monospace">۴۴۱۰</span></td><td>۱۳:۵۵</td><td><span class="status wait">در انتظار</span></td><td><div class="act"><button title="تایید" style="background:#e7f7ec"><svg><use href="#i-check"/></svg></button><button title="رد" style="background:var(--red-soft)"><svg><use href="#i-x"/></svg></button></div></td></tr>
-            <tr><td>SM-۸۸۴۰</td><td>حسین موسوی</td><td>ربات پاسخگوی LLM</td><td><b>۲۶۰,۰۰۰</b> ت</td><td><span style="font-family:monospace">۱۹۹۲</span></td><td>۱۲:۴۰</td><td><span class="status wait">در انتظار</span></td><td><div class="act"><button title="تایید" style="background:#e7f7ec"><svg><use href="#i-check"/></svg></button><button title="رد" style="background:var(--red-soft)"><svg><use href="#i-x"/></svg></button></div></td></tr>
-          </tbody>
-        </table>
+      <div class="dash-card" id="order-manager">
+        <div class="head">
+          <h3>مدیریت سفارش‌ها و پرداخت‌ها</h3>
+          <button class="btn sm" id="orders-refresh" type="button">بروزرسانی</button>
+        </div>
+        <div class="pm-filters">
+          <select id="orders-status">
+            <option value="">همه سفارش‌ها</option>
+            <option value="pending_review">در انتظار بررسی</option>
+            <option value="pending_payment">در انتظار پرداخت</option>
+            <option value="paid">پرداخت‌شده</option>
+            <option value="rejected">ردشده</option>
+            <option value="cancelled">لغوشده</option>
+          </select>
+        </div>
+        <div class="orders-table-wrap">
+          <table class="tbl">
+            <thead>
+              <tr>
+                <th>شناسه</th><th>کاربر</th><th>محصول</th>
+                <th>مبلغ</th><th>کد پیگیری</th><th>وضعیت</th><th>عملیات</th>
+              </tr>
+            </thead>
+            <tbody id="orders-rows">
+              <tr><td colspan="7">در حال دریافت سفارش‌ها...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p id="orders-message" class="orders-message" role="status"></p>
       </div>
-
       <!-- SOURCES MANAGEMENT -->
       <div class="dash-card" id="product-manager">
         <div class="head">
@@ -222,5 +240,5 @@
 
 <script src="assets/admin.js" defer></script>
 <script src="assets/admin-products.js" defer></script>
-</body>
+  <script src="assets/admin-orders.js" defer></script>\n</body>
 </html>
