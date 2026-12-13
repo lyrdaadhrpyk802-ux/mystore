@@ -1,0 +1,113 @@
+name: Test SourceMarket API
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_test_environment:
+        description: "Confirm test database migration and test Worker deployment"
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+        default: "no"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sourcemarket-test-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-test:
+    if: ${{ inputs.confirm_test_environment == 'yes' }}
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify isolated test configuration
+        run: |
+          node <<'NODE'
+          const fs = require("fs");
+          const config = JSON.parse(
+            fs.readFileSync("wrangler.test.jsonc", "utf8")
+          );
+
+          const database = config.d1_databases?.find(
+            item => item.binding === "DB"
+          );
+
+          if (config.name !== "sourcemarket-api-test") {
+            throw new Error("Unexpected Worker name");
+          }
+
+          if (config.main !== "src/test-worker.js") {
+            throw new Error("Unexpected Worker entry point");
+          }
+
+          if (
+            database?.database_name !== "sourcemarket-test-db" ||
+            database?.database_id !== "f2446edf-39a9-4540-818b-13798b8e69dd"
+          ) {
+            throw new Error("Test database configuration mismatch");
+          }
+
+          if (
+            database.database_id ===
+            "a5b037a5-bdaa-48f8-a08f-0fbe034c373d"
+          ) {
+            throw new Error("Production database is forbidden");
+          }
+
+          console.log("Test environment configuration verified.");
+          NODE
+
+      - name: Verify test secret
+        env:
+          TEST_RUN_SECRET: ${{ secrets.TEST_RUN_SECRET }}
+        run: |
+          if [ -z "$TEST_RUN_SECRET" ]; then
+            echo "Missing GitHub secret: TEST_RUN_SECRET"
+            exit 1
+          fi
+
+      - name: Apply test D1 migrations
+        run: |
+          npx wrangler d1 migrations apply sourcemarket-test-db \
+            --remote --config wrangler.test.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Deploy test Worker
+        run: npx wrangler deploy --config wrangler.test.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Set test Worker secret
+        env:
+          TEST_RUN_SECRET: ${{ secrets.TEST_RUN_SECRET }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          printf '%s' "$TEST_RUN_SECRET" | \
+            npx wrangler secret put TEST_RUN_SECRET \
+            --config wrangler.test.jsonc
