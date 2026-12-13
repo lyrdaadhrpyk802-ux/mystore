@@ -87,8 +87,19 @@ function apiEnv(env) {
     };
 }
 
-async function apiRequest(env, path, method = "POST", body = null, cookie = null) {
+async function apiRequest(
+    env,
+    path,
+    method = "POST",
+    body = null,
+    cookie = null,
+    origin = "https://sourcemarket.pages.dev"
+) {
     const headers = new Headers();
+
+    if (origin !== null) {
+        headers.set("Origin", origin);
+    }
 
     if (body !== null) {
         headers.set("Content-Type", "application/json");
@@ -119,6 +130,47 @@ async function verify(env, email, code) {
         "POST",
         { email, code }
     );
+}
+
+async function testOriginProtection(env) {
+    const missingOrigin = await apiRequest(
+        env,
+        "/api/auth/logout",
+        "POST",
+        null,
+        null,
+        null
+    );
+
+    const missingBody = await responseJson(missingOrigin);
+
+    assert(
+        missingOrigin.status === 403 &&
+        missingBody.error === "ORIGIN_REQUIRED",
+        "MISSING_ORIGIN_NOT_BLOCKED"
+    );
+
+    const invalidOrigin = await apiRequest(
+        env,
+        "/api/auth/logout",
+        "POST",
+        null,
+        null,
+        "https://attacker.invalid"
+    );
+
+    const invalidBody = await responseJson(invalidOrigin);
+
+    assert(
+        invalidOrigin.status === 403 &&
+        invalidBody.error === "ORIGIN_NOT_ALLOWED",
+        "INVALID_ORIGIN_NOT_BLOCKED"
+    );
+
+    return {
+        missing_origin: true,
+        invalid_origin: true
+    };
 }
 
 async function cleanup(db, emails) {
@@ -422,6 +474,8 @@ export default {
 
             const authEnv = apiEnv(env);
 
+            const originProtection = await testOriginProtection(authEnv);
+
             const auth = await testSuccessfulAuth(
                 authEnv,
                 env.DB,
@@ -465,6 +519,7 @@ export default {
                         expected_accepted: 1,
                         passed: true
                     },
+                    origin_protection: originProtection,
                     authentication: auth,
                     wrong_otp: wrong,
                     expired_otp: expired,

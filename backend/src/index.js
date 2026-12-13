@@ -69,6 +69,23 @@ async function sha256(value) {
         .join("");
 }
 
+function constantTimeEqual(a, b) {
+    if (typeof a !== "string" || typeof b !== "string") {
+        return false;
+    }
+
+    let difference = a.length ^ b.length;
+    const length = Math.max(a.length, b.length);
+
+    for (let i = 0; i < length; i++) {
+        difference |=
+            (a.charCodeAt(i % (a.length || 1)) || 0) ^
+            (b.charCodeAt(i % (b.length || 1)) || 0);
+    }
+
+    return difference === 0;
+}
+
 export async function hashOtp(email, code, secret) {
     const key = await crypto.subtle.importKey(
         "raw",
@@ -495,7 +512,7 @@ async function verifyOtp(request, env, origin) {
         env.OTP_HASH_SECRET
     );
 
-    if (suppliedHash !== otp.code_hash) {
+    if (!constantTimeEqual(suppliedHash, otp.code_hash)) {
         await env.DB.prepare(`
             UPDATE email_otps
             SET
@@ -679,6 +696,16 @@ export default {
             return json({
                 success: false,
                 error: "ORIGIN_NOT_ALLOWED"
+            }, 403);
+        }
+
+        if (
+            request.method === "POST" &&
+            origin !== APP_ORIGIN
+        ) {
+            return json({
+                success: false,
+                error: "ORIGIN_REQUIRED"
             }, 403);
         }
 
