@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>سورس‌مارکت — لیست سورس‌ها</title>
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h8l-1 8 10-12h-8z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/></symbol>
+  <symbol id="i-web" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></symbol>
+  <symbol id="i-mobile" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></symbol>
+  <symbol id="i-ig" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></symbol>
+  <symbol id="i-git" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></symbol>
+</svg>
+
+<div class="topbar"><div class="wrap"><span>دسترسی سریع به سورس‌های دیجیتال</span><span>پشتیبانی ۲۴/۷ | تلگرام: @source_market</span></div></div>
+
+<header class="header">
+  <div class="wrap">
+    <a class="logo" href="index.html"><span class="logo-mark"><svg><use href="#i-logo"/></svg></span>سورس<b>مارکت</b></a>
+    <div class="search"><svg><use href="#i-search"/></svg><input type="text" placeholder="جستجو بین بیش از ۵۰۰ سورس پروژه..."></div>
+    <div class="header-actions">
+      <a class="iconbtn cart" href="dashboard.html" aria-label="سبد خرید"><svg><use href="#i-cart"/></svg><span class="badge">۲</span></a>
+      <a class="login" href="dashboard.html"><svg><use href="#i-user"/></svg>حساب من</a>
+    </div>
+  </div>
+</header>
+
+<nav class="nav">
+  <div class="wrap">
+    <a class="cat-all active" href="list.html"><svg><use href="#i-menu"/></svg>دسته‌بندی کالاها</a>
+    <a href="index.html">خانه</a>
+    <a href="list.html">ربات تلگرام</a>
+    <a href="list.html">وب‌سایت</a>
+    <a href="list.html">اپلیکیشن موبایل</a>
+    <a href="list.html">اسکریپت پایتون</a>
+    <a href="list.html">قالب آماده</a>
+    <a href="list.html">هوش مصنوعی</a>
+    <a href="list.html">شگفت‌انگیزها</a>
+
+  </div>
+</nav>
+
+<main class="wrap">
+  <div class="crumb">
+    <a href="index.html">خانه</a><span class="sep">/</span>
+    <a href="list.html">همه سورس‌ها</a><span class="sep">/</span>
+    <span>ربات تلگرام</span>
+  </div>
+
+  <div class="page-head">
+    <h1><svg><use href="#i-bot"/></svg>سورس‌های ربات تلگرام</h1>
+    <p>۴۸ سورس آماده در حوزه ربات‌های تلگرامی — از پنل مدیریت تا فروشگاهی و ضد اسپم</p>
+  </div>
+
+  <div class="layout">
+    <!-- SIDEBAR FILTERS -->
+    <aside class="panel">
+      <h3><svg><use href="#i-filter"/></svg>فیلترها</h3>
+
+      <div class="filter-group">
+        <label class="lbl">نوع سورس</label>
+        <label class="filter-opt"><input type="checkbox" checked> همه</label>
+        <label class="filter-opt"><input type="checkbox"> رایگان</label>
+        <label class="filter-opt"><input type="checkbox"> پولی</label>
+      </div>
+
+      <div class="filter-group">
+        <label class="lbl">دسته‌بندی</label>
+        <label class="filter-opt"><input type="checkbox" checked> ربات تلگرام</label>
+        <label class="filter-opt"><input type="checkbox"> ربات فروشگاهی</label>
+        <label class="filter-opt"><input type="checkbox"> ربات مدیریت گروه</label>
+        <label class="filter-opt"><input type="checkbox"> ربات دانلودر</label>
+        <label class="filter-opt"><input type="checkbox"> ربات پشتیبانی</label>
+      </div>
+
+      <div class="filter-group">
+        <label class="lbl">محدوده قیمت (تومان)</label>
+        <div class="range">
+          <input type="text" placeholder="از" value="۰">
+          <input type="text" placeholder="تا" value="۵۰۰,۰۰۰">
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <label class="lbl">امتیاز</label>
+        <label class="filter-opt"><input type="checkbox"> ۴ ستاره به بالا</label>
+        <label class="filter-opt"><input type="checkbox"> ۳ ستاره به بالا</label>
+      </div>
+
+      <div class="filter-group">
+        <label class="lbl">زبان برنامه‌نویسی</label>
+        <label class="filter-opt"><input type="checkbox"> Python</label>
+        <label class="filter-opt"><input type="checkbox"> Node.js</label>
+        <label class="filter-opt"><input type="checkbox"> PHP</label>
+      </div>
+
+      <button class="btn ghost block sm">حذف فیلترها</button>
+    </aside>
+
+    <!-- CONTENT -->
+    <div>
+      <div class="toolbar">
+        <span class="count"><b>۴۸</b> سورس یافت شد</span>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <div class="sort">
+            <svg width="14" height="14" style="color:var(--ink-soft)"><use href="#i-filter"/></svg>
+            <span>مرتب‌سازی:</span>
+            <select><option>محبوب‌ترین</option><option>جدیدترین</option><option>ارزان‌ترین</option><option>گران‌ترین</option><option>پرفروش‌ترین</option></select>
+          </div>
+          <div class="view-btns">
+            <button class="active" aria-label="گرید"><svg><use href="#i-grid"/></svg></button>
+            <button aria-label="لیست"><svg><use href="#i-list"/></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <article class="card"><a href="detail.html"><div class="thumb"><span class="tag paid">پولی</span><span class="tag hot"><svg><use href="#i-bolt"/></svg>پرفروش</span><svg><use href="#i-bot"/></svg></div></a><div class="body"><span class="cat-mini">ربات تلگرام</span><a href="detail.html"><h3 class="title">ربات پنل مدیریت گروه پیشرفته با ضد اسپم هوشمند</h3></a><div class="meta"><span class="item stars"><svg><use href="#i-star"/></svg>۴.۹</span><span class="item"><svg><use href="#i-download"/></svg>۳۲۰</span></div><div class="price-row"><div class="price"><span class="old">۱۸۰,۰۰۰</span><span class="now">۱۴۵,۰۰۰ <span class="unit">تومان</span></span></div><a class="add" href="payment.html"><svg><use href="#i-cart"/></svg></a></div></div></article>
+
+        <article class="card"><a href="detail.html"><div class="thumb"><span class="tag free">رایگان</span><svg><use href="#i-bot"/></svg></div></a><div class="body"><span class="cat-mini">ربات تلگرام</span><a href="detail.html"><h3 class="title">ربات فروشگاهی تلگرام با پنل مدیریت کامل</h3></a><div class="meta"><span class="item stars"><svg><use href="#i-star"/></svg>۴.۸</span><span class="item"><svg><use href="#i-download"/></svg>۱.۲k</span></div><div class="price-row"><div class="price"><span class="free-txt">رایگان</span></div><a class="add" href="success.html"><svg><use href="#i-download"/></svg></a></div></div></article>
+
+        <article class="card"><a href="detail.html"><div class="thumb"><span class="tag paid">پولی</span><svg><use href="#i-bot"/></svg></div></a><div class="body"><span class="cat-mini">ربات تلگرام</span><a href="detail.html"><h3 class="title">ربات دانلودر یوتیوب و اینستاگرام با کیفیت انتخابی</h3></a><div class="meta"><span class="item stars"><svg><use href="#i-star"/></svg>۴.۷</span><span class="item"><svg><use href="#i-download"/></svg>۲۸۰</span></div><div class="price-row"><div class="price"><span class="now">۹۵,۰۰۰ <span class="unit">تومان</span></span></div><a class="add" href="payment.html"><svg><use href="#i-cart"/></svg></a></div></div></article>
+
+        <article class="card"><a href="detail.html"><div class="thumb"><span class="tag paid">پولی</span><svg><use href="#i-bot"/></svg></div></a><div class="body"><span class="cat-mini">ربات تلگرام</span><a href="detail.html"><h3 class="title">ربات پشتیبانی آنلاین با تیکت و پاسخ خودکار</h3></a><div class="meta"><span class="item stars"><svg><use href="#i-star"/></svg>۴.۶</span><span class="item"><svg><use href="#i-download"/></svg>۱۹۰</span></div><div class="price-row"><div class="price"><span class="old">۲۲۰,۰۰۰</span><span class="now">۱۸۵,۰۰۰ <span class="unit">تومان</span></span></div><a class="add" href="payment.html"><svg><use href="#i-cart"/></svg></a></div></div></article>
+
+        <article class="card"><a href="detail.html"><div class="thumb"><span class="tag free">رایگان</span><svg><use href="#i-bot"/></svg></div></a><div class="body"><span class="cat-mini">ربات تلگرام</span><a href="detail.html"><h3 class="title">ربات ساده خوش‌آمدگویی و فوروارد خودکار</h3></a><div class="meta"><span class="item stars"><svg><use href="#i-star"/></svg>۴.۳</span><span class="item"><svg><use href="#i-download"/></svg>۵۶۰</span></div><div class="price-row"><div class="price"><span class="free-txt">رایگان</span></div><a class="add" href="success.html"><svg><use href="#i-download"/></svg></a></div></div></article>
+
+        <article class="card"><a href="detail.html"><div class="thumb"><span class="tag paid">پولی</span><span class="tag hot"><svg><use href="#i-bolt"/></svg>جدید</span><svg><use href="#i-bot"/></svg></div></a><div class="body"><span class="cat-mini">ربات تلگرام</span><a href="detail.html"><h3 class="title">ربات ویژه فروش فایل با درگاه کارت‌به‌کارت</h3></a><div class="meta"><span class="item stars"><svg><use href="#i-star"/></svg>۵.۰</span><span class="item"><svg><use href="#i-download"/></svg>۸۷</span></div><div class="price-row"><div class="price"><span class="now">۲۱۰,۰۰۰ <span class="unit">تومان</span></span></div><a class="add" href="payment.html"><svg><use href="#i-cart"/></svg></a></div></div></article>
+
+        <article class="card"><a href="detail.html"><div class="thumb"><span class="tag paid">پولی</span><svg><use href="#i-bot"/></svg></div></a><div class="body"><span class="cat-mini">ربات تلگرام</span><a href="detail.html"><h3 class="title">ربات همسرآب و بازی گروهی با امتیازدهی</h3></a><div class="meta"><span class="item stars"><svg><use href="#i-star"/></svg>۴.۵</span><span class="item"><svg><use href="#i-download"/></svg>۱۴۰</span></div><div class="price-row"><div class="price"><span class="now">۷۵,۰۰۰ <span class="unit">تومان</span></span></div><a class="add" href="payment.html"><svg><use href="#i-cart"/></svg></a></div></div></article>
+
+        <article class="card"><a href="detail.html"><div class="thumb"><span class="tag free">رایگان</span><svg><use href="#i-bot"/></svg></div></a><div class="body"><span class="cat-mini">ربات تلگرام</span><a href="detail.html"><h3 class="title">ربات تبدیل ویس به متن با پشتیبانی فارسی</h3></a><div class="meta"><span class="item stars"><svg><use href="#i-star"/></svg>۴.۷</span><span class="item"><svg><use href="#i-download"/></svg>۳۱۰</span></div><div class="price-row"><div class="price"><span class="free-txt">رایگان</span></div><a class="add" href="success.html"><svg><use href="#i-download"/></svg></a></div></div></article>
+      </div>
+
+      <!-- PAGINATION (simple) -->
+      <div class="toolbar" style="margin-top:20px;justify-content:center">
+        <div style="display:flex;gap:6px">
+          <button class="iconbtn" style="background:#f4f4f4"><svg><use href="#i-arrow" transform="scale(-1,1) translate(-24,0)"/></svg></button>
+          <button class="iconbtn" style="background:var(--red);color:#fff;font-weight:700">۱</button>
+          <button class="iconbtn" style="background:#f4f4f4">۲</button>
+          <button class="iconbtn" style="background:#f4f4f4">۳</button>
+          <button class="iconbtn" style="background:#f4f4f4">۴</button>
+          <button class="iconbtn" style="background:#f4f4f4"><svg><use href="#i-arrow"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="logo" href="index.html"><span class="logo-mark"><svg><use href="#i-logo"/></svg></span>سورس<b>مارکت</b></a>
+        <p>فروشگاه تخصصی سورس‌کد پروژه‌های نرم‌افزاری — ربات، وب، اپ و هوش مصنوعی.</p>
+        <div class="foot-social">
+          <a href="#"><svg><use href="#i-send"/></svg></a>
+          <a href="#"><svg><use href="#i-ig"/></svg></a>
+          <a href="#"><svg><use href="#i-git"/></svg></a>
+          <a href="#"><svg><use href="#i-mail"/></svg></a>
+        </div>
+      </div>
+      <div class="foot-col"><h4>با سورس‌مارکت</h4><a href="#">درباره ما</a><a href="#">قوانین</a><a href="#">حریم خصوصی</a><a href="#">تماس با ما</a></div>
+      <div class="foot-col"><h4>خدمات</h4><a href="list.html">سورس رایگان</a><a href="list.html">سورس پولی</a><a href="#">درخواست اختصاصی</a><a href="#">پشتیبانی</a></div>
+      <div class="foot-col"><h4>پشتیبانی</h4><a href="#">سوالات متداول</a><a href="#">راهنمای خرید</a><a href="dashboard.html">پیگیری سفارش</a><a href="#">گزارش مشکل</a></div>
+    </div>
+    <div class="foot-bottom">
+      <span>© ۱۴۰۵ سورس‌مارکت — تمامی حقوق محفوظ است.</span>
+      <div class="pay"><span>کارت‌به‌کارت</span></div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>سورس‌مارکت — پنل ادمین</title>
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="M8 7h8M8 11h8M8 15h5"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h8l-1 8 10-12h-8z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/></symbol>
+  <symbol id="i-web" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+  <symbol id="i-mobile" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></symbol>
+  <symbol id="i-ig" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></symbol>
+  <symbol id="i-git" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></symbol>
+</svg>
+
+<div class="topbar" style="background:#1f1d2b"><div class="wrap"><span style="color:#ff8a9b">پنل مدیریت سورس‌مارکت — دسترسی ادمین</span><span>ورود: ۱۴۰۵/۰۹/۱۲ — ۱۴:۴۰</span></div></div>
+
+<header class="header">
+  <div class="wrap">
+    <a class="logo" href="index.html"><span class="logo-mark" style="background:#1f1d2b"><svg><use href="#i-logo"/></svg></span>سورس<b>مارکت</b><span style="font-size:11px;background:var(--amber);color:#fff;padding:2px 8px;border-radius:6px;margin-right:6px">ادمین</span></a>
+    <div class="search"><svg><use href="#i-search"/></svg><input type="text" placeholder="جستجوی کاربر، سفارش، سورس..."></div>
+    <div class="header-actions">
+      <a class="iconbtn" href="#" aria-label="اعلان‌ها"><svg><use href="#i-bell"/></svg><span class="badge">۵</span></a>
+      <a class="login" href="dashboard.html"><svg><use href="#i-user"/></svg>ادمین اصلی</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="page-head">
+    <h1><svg><use href="#i-dashboard"/></svg>داشبورد مدیریت</h1>
+    <p>نمای کلی فروش، کاربران، سورس‌ها و سفارش‌های در انتظار تایید.</p>
+  </div>
+
+  <div class="dash">
+    <!-- SIDEBAR -->
+    <aside class="dash-side">
+      <div class="dash-user">
+        <div class="av">A</div>
+        <div><b>ادمین اصلی</b><small>دسترسی کامل</small></div>
+      </div>
+      <nav class="dash-menu">
+        <a class="active" href="admin.html"><svg><use href="#i-dashboard"/></svg>داشبورد</a>
+        <a href="#"><svg><use href="#i-box"/></svg>مدیریت سورس‌ها</a>
+        <a href="#"><svg><use href="#i-receipt"/></svg>سفارش‌ها <span class="pill">۳</span></a>
+        <a href="#"><svg><use href="#i-users"/></svg>کاربران</a>
+        <a href="#"><svg><use href="#i-wallet"/></svg>تراکنش‌ها</a>
+        <a href="#"><svg><use href="#i-chart"/></svg>گزارش فروش</a>
+        <a href="#"><svg><use href="#i-tag"/></svg>کد تخفیف</a>
+        <a href="#"><svg><use href="#i-cog"/></svg>تنظیمات سایت</a>
+        <a href="index.html"><svg><use href="#i-logout"/></svg>خروج</a>
+      </nav>
+    </aside>
+
+    <!-- MAIN -->
+    <div class="dash-main">
+      <!-- STATS -->
+      <div class="stats">
+        <div class="stat"><div class="ico r"><svg><use href="#i-wallet"/></svg></div><div class="lbl">فروش امروز</div><div class="val">۴٫۸M ت</div><div class="trend up"><svg width="11" height="11" style="vertical-align:middle"><use href="#i-trend"/></svg> ۲۳٪</div></div>
+        <div class="stat"><div class="ico g"><svg><use href="#i-receipt"/></svg></div><div class="lbl">سفارش‌های امروز</div><div class="val">۲۸</div><div class="trend up">۱۲٪ رشد</div></div>
+        <div class="stat"><div class="ico b"><svg><use href="#i-users"/></svg></div><div class="lbl">کاربران فعال</div><div class="val">۱,۴۵۲</div><div class="trend up">۸۶ جدید</div></div>
+        <div class="stat"><div class="ico a"><svg><use href="#i-box"/></svg></div><div class="lbl">سورس‌های منتشرشده</div><div class="val">۴۸۷</div><div class="trend">۵ در انتظار</div></div>
+      </div>
+
+      <!-- SALES CHART (CSS bars) -->
+      <div class="dash-card">
+        <div class="head"><h3><svg><use href="#i-chart"/></svg>نمودار فروش ۷ روز اخیر (میلیون تومان)</h3><a href="#">گزارش کامل</a></div>
+        <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:10px;height:180px;padding:10px 4px 0">
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1"><span style="font-size:11px;color:var(--ink-soft)">۳٫۲</span><div style="width:100%;background:linear-gradient(180deg,var(--red),#ff7a59);border-radius:8px 8px 0 0;height:53%"></div><span style="font-size:11px">شنبه</span></div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1"><span style="font-size:11px;color:var(--ink-soft)">۴٫۱</span><div style="width:100%;background:linear-gradient(180deg,var(--red),#ff7a59);border-radius:8px 8px 0 0;height:68%"></div><span style="font-size:11px">یکشنبه</span></div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1"><span style="font-size:11px;color:var(--ink-soft)">۲٫۸</span><div style="width:100%;background:linear-gradient(180deg,var(--red),#ff7a59);border-radius:8px 8px 0 0;height:46%"></div><span style="font-size:11px">دوشنبه</span></div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1"><span style="font-size:11px;color:var(--ink-soft)">۵٫۲</span><div style="width:100%;background:linear-gradient(180deg,var(--red),#ff7a59);border-radius:8px 8px 0 0;height:87%"></div><span style="font-size:11px">سه‌شنبه</span></div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1"><span style="font-size:11px;color:var(--ink-soft)">۴٫۶</span><div style="width:100%;background:linear-gradient(180deg,var(--red),#ff7a59);border-radius:8px 8px 0 0;height:76%"></div><span style="font-size:11px">چهارشنبه</span></div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1"><span style="font-size:11px;color:var(--ink-soft)">۶٫۱</span><div style="width:100%;background:linear-gradient(180deg,var(--red),#ff7a59);border-radius:8px 8px 0 0;height:100%"></div><span style="font-size:11px">پنجشنبه</span></div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:1"><span style="font-size:11px;color:var(--ink-soft);font-weight:700;color:var(--red)">۴٫۸</span><div style="width:100%;background:var(--ink);border-radius:8px 8px 0 0;height:80%"></div><span style="font-size:11px;font-weight:700">امروز</span></div>
+        </div>
+      </div>
+
+      <!-- PENDING ORDERS -->
+      <div class="dash-card">
+        <div class="head"><h3><svg><use href="#i-receipt"/></svg>سفارش‌های در انتظار تایید (کارت‌به‌کارت)</h3><a href="#">همه سفارش‌ها</a></div>
+        <table class="tbl">
+          <thead><tr><th>شماره</th><th>کاربر</th><th>سورس</th><th>مبلغ</th><th>۴ رقم آخر</th><th>زمان</th><th>وضعیت</th><th>تایید</th></tr></thead>
+          <tbody>
+            <tr><td>SM-۸۸۴۲</td><td>علی رضایی</td><td>ربات پنل مدیریت گروه</td><td><b>۱۶۵,۰۰۰</b> ت</td><td><span style="font-family:monospace">۸۸۲۱</span></td><td>۱۴:۳۲</td><td><span class="status wait">در انتظار</span></td><td><div class="act"><button title="تایید" style="background:#e7f7ec"><svg><use href="#i-check"/></svg></button><button title="رد" style="background:var(--red-soft)"><svg><use href="#i-x"/></svg></button></div></td></tr>
+            <tr><td>SM-۸۸۴۱</td><td>مریم کریمی</td><td>سیستم فروشگاهی کامل</td><td><b>۳۹۰,۰۰۰</b> ت</td><td><span style="font-family:monospace">۴۴۱۰</span></td><td>۱۳:۵۵</td><td><span class="status wait">در انتظار</span></td><td><div class="act"><button title="تایید" style="background:#e7f7ec"><svg><use href="#i-check"/></svg></button><button title="رد" style="background:var(--red-soft)"><svg><use href="#i-x"/></svg></button></div></td></tr>
+            <tr><td>SM-۸۸۴۰</td><td>حسین موسوی</td><td>ربات پاسخگوی LLM</td><td><b>۲۶۰,۰۰۰</b> ت</td><td><span style="font-family:monospace">۱۹۹۲</span></td><td>۱۲:۴۰</td><td><span class="status wait">در انتظار</span></td><td><div class="act"><button title="تایید" style="background:#e7f7ec"><svg><use href="#i-check"/></svg></button><button title="رد" style="background:var(--red-soft)"><svg><use href="#i-x"/></svg></button></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- SOURCES MANAGEMENT -->
+      <div class="dash-card">
+        <div class="head">
+          <h3><svg><use href="#i-box"/></svg>مدیریت سورس‌ها</h3>
+          <button class="btn sm"><svg><use href="#i-plus"/></svg>افزودن سورس جدید</button>
+        </div>
+        <table class="tbl">
+          <thead><tr><th>سورس</th><th>دسته</th><th>قیمت</th><th>فروش</th><th>امتیاز</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><div class="src"><div class="t"><svg><use href="#i-bot"/></svg></div><div><b>ربات پنل مدیریت گروه</b><small>ID: 1024</small></div></div></td>
+              <td>ربات تلگرام</td>
+              <td>۱۴۵,۰۰۰ ت</td>
+              <td>۳۲۰</td>
+              <td><span class="stars" style="display:inline-flex;align-items:center;gap:3px"><svg width="13" height="13"><use href="#i-bolt"/></svg>۴.۹</span></td>
+              <td><span class="status done">منتشر</span></td>
+              <td><div class="act"><a href="detail.html"><button title="مشاهده"><svg><use href="#i-eye"/></svg></button></a><button title="ویرایش"><svg><use href="#i-edit"/></svg></button><button title="حذف"><svg><use href="#i-trash"/></svg></button></div></td>
+            </tr>
+            <tr>
+              <td><div class="src"><div class="t"><svg><use href="#i-web"/></svg></div><div><b>سیستم فروشگاهی کامل</b><small>ID: 1018</small></div></div></td>
+              <td>وب‌سایت</td>
+              <td>۳۹۰,۰۰۰ ت</td>
+              <td>۲۱۰</td>
+              <td>۴.۸</td>
+              <td><span class="status done">منتشر</span></td>
+              <td><div class="act"><a href="detail.html"><button title="مشاهده"><svg><use href="#i-eye"/></svg></button></a><button title="ویرایش"><svg><use href="#i-edit"/></svg></button><button title="حذف"><svg><use href="#i-trash"/></svg></button></div></td>
+            </tr>
+            <tr>
+              <td><div class="src"><div class="t"><svg><use href="#i-code"/></svg></div><div><b>ربات پاسخگوی LLM</b><small>ID: 1090</small></div></div></td>
+              <td>هوش مصنوعی</td>
+              <td>۲۶۰,۰۰۰ ت</td>
+              <td>۹۸</td>
+              <td>۵.۰</td>
+              <td><span class="status wait">در انتظار بازبینی</span></td>
+              <td><div class="act"><button title="ویرایش"><svg><use href="#i-edit"/></svg></button><button title="تایید انتشار" style="background:#e7f7ec"><svg><use href="#i-check"/></svg></button></div></td>
+            </tr>
+            <tr>
+              <td><div class="src"><div class="t"><svg><use href="#i-mobile"/></svg></div><div><b>اپ والپیپر فلاتر</b><small>ID: 1085</small></div></div></td>
+              <td>اپ موبایل</td>
+              <td>۲۸۰,۰۰۰ ت</td>
+              <td>۱۵۰</td>
+              <td>۴.۶</td>
+              <td><span class="status done">منتشر</span></td>
+              <td><div class="act"><a href="detail.html"><button title="مشاهده"><svg><use href="#i-eye"/></svg></button></a><button title="ویرایش"><svg><use href="#i-edit"/></svg></button><button title="حذف"><svg><use href="#i-trash"/></svg></button></div></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- USERS -->
+      <div class="dash-card">
+        <div class="head"><h3><svg><use href="#i-users"/></svg>کاربران اخیر</h3><a href="#">همه کاربران</a></div>
+        <table class="tbl">
+          <thead><tr><th>کاربر</th><th>ایمیل</th><th>تعداد خرید</th><th>مجموع خرید</th><th>تاریخ عضویت</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+          <tbody>
+            <tr><td><div class="src"><div class="t" style="background:var(--red);color:#fff">ع</div><div><b>علی رضایی</b><small>@ali_r</small></div></div></td><td>ali@example.com</td><td>۱۲</td><td><b>۲٫۴M</b> ت</td><td>۱۴۰۴/۰۲</td><td><span class="status done">فعال</span></td><td><div class="act"><button title="مشاهده"><svg><use href="#i-eye"/></svg></button><button title="ویرایش"><svg><use href="#i-edit"/></svg></button></div></td></tr>
+            <tr><td><div class="src"><div class="t" style="background:var(--blue);color:#fff">م</div><div><b>مریم کریمی</b><small>@maryam_k</small></div></div></td><td>maryam@example.com</td><td>۸</td><td><b>۱٫۱M</b> ت</td><td>۱۴۰۴/۰۵</td><td><span class="status done">فعال</span></td><td><div class="act"><button title="مشاهده"><svg><use href="#i-eye"/></svg></button><button title="ویرایش"><svg><use href="#i-edit"/></svg></button></div></td></tr>
+            <tr><td><div class="src"><div class="t" style="background:var(--amber);color:#fff">ح</div><div><b>حسین موسوی</b><small>@hossein_m</small></div></div></td><td>hossein@example.com</td><td>۳</td><td><b>۶۸۰k</b> ت</td><td>۱۴۰۵/۰۱</td><td><span class="status fail">مسدود</span></td><td><div class="act"><button title="رفع مسدودی" style="background:#e7f7ec"><svg><use href="#i-check"/></svg></button></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+  </div>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="logo" href="index.html"><span class="logo-mark" style="background:#1f1d2b"><svg><use href="#i-logo"/></svg></span>سورس<b>مارکت</b></a>
+        <p>پنل مدیریت فروشگاه سورس‌کد سورس‌مارکت — مختص ادمین‌های سیستم.</p>
+        <div class="foot-social"><a href="#"><svg><use href="#i-send"/></svg></a><a href="#"><svg><use href="#i-ig"/></svg></a><a href="#"><svg><use href="#i-git"/></svg></a><a href="#"><svg><use href="#i-mail"/></svg></a></div>
+      </div>
+      <div class="foot-col"><h4>مدیریت</h4><a href="admin.html">داشبورد</a><a href="#">سورس‌ها</a><a href="#">کاربران</a><a href="#">سفارش‌ها</a></div>
+      <div class="foot-col"><h4>گزارش</h4><a href="#">گزارش فروش</a><a href="#">گزارش تراکنش</a><a href="#">گزارش کاربران</a><a href="#">لاگ سیستم</a></div>
+      <div class="foot-col"><h4>سیستمی</h4><a href="#">تنظیمات</a><a href="#">پشتیبانی</a><a href="index.html">صفحه فروشگاه</a><a href="dashboard.html">پنل کاربر</a></div>
+    </div>
+    <div class="foot-bottom">
+      <span>© ۱۴۰۵ سورس‌مارکت — پنل مدیریت.</span>
+      <div class="pay"><span>کارت‌به‌کارت</span></div>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

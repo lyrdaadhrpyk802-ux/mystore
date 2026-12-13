@@ -1,0 +1,26 @@
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+.dev.vars
+*.session
+*token*
+*secret*
+
+# Dependencies and build files
+node_modules/
+.wrangler/
+dist/
+build/
+
+# Logs
+*.log
+logs/
+
+# Local backups
+backend_backup_*/
+assets/*backup*
+assets/*.before_*
+
+# Local project dumps
+siteall_files.txt
