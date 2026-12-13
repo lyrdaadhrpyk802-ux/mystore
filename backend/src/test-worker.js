@@ -175,8 +175,24 @@ async function testOriginProtection(env) {
 
 async function cleanup(db, emails) {
     for (const email of emails) {
+        const keyInput = new TextEncoder().encode(`${email}:unknown`);
+        const digest = await crypto.subtle.digest("SHA-256", keyInput);
+        const keyHash = Array.from(new Uint8Array(digest))
+            .map(byte => byte.toString(16).padStart(2, "0"))
+            .join("");
+
+        await db.prepare(
+            "DELETE FROM admin_login_limits WHERE key_hash = ?"
+        ).bind(keyHash).run();
         await db.prepare(`
             DELETE FROM user_sessions
+            WHERE user_id IN (
+                SELECT id FROM users WHERE email = ?
+            )
+        `).bind(email).run();
+
+        await db.prepare(`
+            DELETE FROM admin_sessions
             WHERE user_id IN (
                 SELECT id FROM users WHERE email = ?
             )
@@ -388,6 +404,231 @@ async function testConcurrentVerification(env, db, email) {
     };
 }
 
+
+async function createAdminPasswordHash(password) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+
+    const key = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(password),
+        "PBKDF2",
+        false,
+        ["deriveBits"]
+    );
+
+    const derived = new Uint8Array(
+        await crypto.subtle.deriveBits(
+            {
+                name: "PBKDF2",
+                salt,
+                iterations: 600000,
+                hash: "SHA-256"
+            },
+            key,
+            256
+        )
+    );
+
+    const encode = bytes => {
+        let binary = "";
+        for (const byte of bytes) {
+            binary += String.fromCharCode(byte);
+        }
+
+        return btoa(binary)
+            .replace(/\+/g, "-")
+            .replace(/\//g, "_")
+            .replace(/=+$/g, "");
+    };
+
+    return `pbkdf2_sha256$600000$${encode(salt)}$${encode(derived)}`;
+}
+
+async function testAdminAuth(env, db, email) {
+    const password = "Test-Admin-Password-2026";
+
+    await seedOtp(
+        db,
+        email,
+        "654321",
+        "2099-01-01T00:00:00.000Z"
+    );
+
+    const userLogin = await verify(env, email, "654321");
+    const userLoginData = await responseJson(userLogin);
+
+    assert(userLogin.status === 200, "ADMIN_TEST_USER_LOGIN_FAILED");
+    assert(userLoginData.success, "ADMIN_TEST_USER_SESSION_FAILED");
+
+    const userCookieHeader = userLogin.headers.get("Set-Cookie") || "";
+    const userMatch = userCookieHeader.match(/sm_session=([a-f0-9]{64})/);
+
+    assert(userMatch, "ADMIN_TEST_USER_COOKIE_MISSING");
+
+    const userCookie = `sm_session=${userMatch[1]}`;
+
+    const passwordHash = await createAdminPasswordHash(password);
+
+    const adminEnv = {
+        ...apiEnv(env),
+        ADMIN_EMAIL: email,
+        ADMIN_PASSWORD_HASH: passwordHash
+    };
+
+    const wrongConfigEnv = {
+        ...adminEnv,
+        ADMIN_PASSWORD_HASH: "invalid-hash"
+    };
+
+    const malformed = await apiRequest(
+        wrongConfigEnv,
+        "/api/admin/login",
+        "POST",
+        { password },
+        userCookie
+    );
+
+    assert(
+        malformed.status === 503,
+        "ADMIN_MALFORMED_HASH_NOT_REJECTED"
+    );
+
+    const wrongUser = await apiRequest(
+        adminEnv,
+        "/api/admin/me",
+        "GET",
+        null,
+        userCookie
+    );
+
+    assert(
+        wrongUser.status === 401,
+        "USER_COOKIE_ACCEPTED_AS_ADMIN"
+    );
+
+    const login = await apiRequest(
+        adminEnv,
+        "/api/admin/login",
+        "POST",
+        { password },
+        userCookie
+    );
+
+    const loginData = await responseJson(login);
+
+    assert(login.status === 200, "ADMIN_LOGIN_FAILED");
+    assert(loginData.success, "ADMIN_LOGIN_RESPONSE_FAILED");
+
+    const adminCookieHeader = login.headers.get("Set-Cookie") || "";
+    const adminMatch = adminCookieHeader.match(
+        /sm_admin_session=([a-f0-9]{64})/
+    );
+
+    assert(adminMatch, "ADMIN_COOKIE_MISSING");
+    assert(adminCookieHeader.includes("HttpOnly"), "ADMIN_COOKIE_HTTP_ONLY_MISSING");
+    assert(adminCookieHeader.includes("Secure"), "ADMIN_COOKIE_SECURE_MISSING");
+    assert(adminCookieHeader.includes("SameSite=Lax"), "ADMIN_COOKIE_SAMESITE_MISSING");
+
+    const adminCookie = `sm_admin_session=${adminMatch[1]}`;
+
+    const me = await apiRequest(
+        adminEnv,
+        "/api/admin/me",
+        "GET",
+        null,
+        adminCookie
+    );
+
+    const meData = await responseJson(me);
+
+    assert(me.status === 200, "ADMIN_ME_FAILED");
+    assert(meData.admin?.email === email, "ADMIN_EMAIL_MISMATCH");
+
+    const normalMe = await apiRequest(
+        adminEnv,
+        "/api/auth/me",
+        "GET",
+        null,
+        adminCookie
+    );
+
+    assert(
+        normalMe.status === 401,
+        "ADMIN_COOKIE_ACCEPTED_AS_USER"
+    );
+
+    const logout = await apiRequest(
+        adminEnv,
+        "/api/admin/logout",
+        "POST",
+        {},
+        adminCookie
+    );
+
+    assert(logout.status === 200, "ADMIN_LOGOUT_FAILED");
+
+    const afterLogout = await apiRequest(
+        adminEnv,
+        "/api/admin/me",
+        "GET",
+        null,
+        adminCookie
+    );
+
+    assert(
+        afterLogout.status === 401,
+        "ADMIN_SESSION_NOT_REVOKED"
+    );
+
+    const wrongStatuses = [];
+
+    for (let i = 0; i < 5; i++) {
+        const response = await apiRequest(
+            adminEnv,
+            "/api/admin/login",
+            "POST",
+            { password: "Wrong-Password-For-Test" },
+            userCookie
+        );
+
+        wrongStatuses.push(response.status);
+    }
+
+    assert(
+        wrongStatuses.every(status => status === 401),
+        "ADMIN_WRONG_PASSWORD_HANDLING_FAILED"
+    );
+
+    const blocked = await apiRequest(
+        adminEnv,
+        "/api/admin/login",
+        "POST",
+        { password },
+        userCookie
+    );
+
+    assert(
+        blocked.status === 429,
+        "ADMIN_LOGIN_RATE_LIMIT_FAILED"
+    );
+
+    return {
+        passed: true,
+        checks: [
+            "malformed_hash_rejected",
+            "user_admin_cookie_separation",
+            "admin_login",
+            "admin_session_cookie",
+            "admin_me",
+            "admin_logout",
+            "admin_session_revocation",
+            "five_failed_attempts",
+            "rate_limit"
+        ]
+    };
+}
+
+
 export default {
     async fetch(request, env) {
         if (request.method !== "POST") {
@@ -417,7 +658,8 @@ export default {
             wrong: `wrong-${suffix}@test.invalid`,
             expired: `expired-${suffix}@test.invalid`,
             suspended: `suspended-${suffix}@test.invalid`,
-            concurrent: `concurrent-${suffix}@test.invalid`
+            concurrent: `concurrent-${suffix}@test.invalid`,
+            admin: `admin-${suffix}@test.invalid`
         };
 
         const testEmails = Object.values(emails);
@@ -431,11 +673,11 @@ export default {
                 SELECT name
                 FROM sqlite_master
                 WHERE type = 'table'
-                AND name IN ('email_otps', 'user_sessions', 'users')
+                AND name IN ('email_otps', 'user_sessions', 'users', 'admin_sessions', 'admin_login_limits')
             `).all();
 
             const tables = (schema.results || []).map(row => row.name);
-            const required = ["email_otps", "user_sessions", "users"];
+            const required = ["email_otps", "user_sessions", "users", "admin_sessions", "admin_login_limits"];
             const missing = required.filter(name => !tables.includes(name));
 
             assert(missing.length === 0, "MIGRATIONS_INCOMPLETE");
@@ -506,6 +748,12 @@ export default {
                 emails.concurrent
             );
 
+            const admin = await testAdminAuth(
+                authEnv,
+                env.DB,
+                emails.admin
+            );
+
             result = {
                 success: true,
                 tests: {
@@ -524,7 +772,8 @@ export default {
                     wrong_otp: wrong,
                     expired_otp: expired,
                     suspended_user: suspended,
-                    concurrent_otp_verification: concurrent
+                    concurrent_otp_verification: concurrent,
+                    admin_authentication: admin
                 }
             };
         } catch (error) {

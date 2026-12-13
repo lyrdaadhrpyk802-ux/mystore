@@ -687,6 +687,404 @@ async function logout(request, env, origin) {
     return response;
 }
 
+
+// ============================================
+// Admin Authentication
+// ============================================
+
+const ADMIN_SESSION_COOKIE = "sm_admin_session";
+const ADMIN_SESSION_SECONDS = 30 * 60;
+const ADMIN_LOGIN_WINDOW_MINUTES = 15;
+const ADMIN_LOGIN_MAX_ATTEMPTS = 5;
+
+function base64UrlDecode(value) {
+    if (
+        typeof value !== "string" ||
+        !/^[A-Za-z0-9_-]+$/.test(value)
+    ) {
+        return null;
+    }
+
+    try {
+        const base64 = value
+            .replace(/-/g, "+")
+            .replace(/_/g, "/");
+
+        const binary = atob(
+            base64 + "=".repeat((4 - base64.length % 4) % 4)
+        );
+
+        return Uint8Array.from(
+            binary,
+            character => character.charCodeAt(0)
+        );
+    } catch {
+        return null;
+    }
+}
+
+function base64UrlEncode(bytes) {
+    let binary = "";
+
+    for (const byte of bytes) {
+        binary += String.fromCharCode(byte);
+    }
+
+    return btoa(binary)
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/g, "");
+}
+
+async function verifyAdminPassword(password, encodedHash) {
+    if (
+        typeof password !== "string" ||
+        password.length < 1 ||
+        password.length > 256 ||
+        typeof encodedHash !== "string"
+    ) {
+        return false;
+    }
+
+    const parts = encodedHash.split("$");
+
+    if (
+        parts.length !== 4 ||
+        parts[0] !== "pbkdf2_sha256" ||
+        parts[1] !== "600000"
+    ) {
+        throw new Error("ADMIN_HASH_INVALID");
+    }
+
+    const salt = base64UrlDecode(parts[2]);
+    const expected = base64UrlDecode(parts[3]);
+
+    if (
+        !salt ||
+        salt.length !== 16 ||
+        !expected ||
+        expected.length !== 32
+    ) {
+        throw new Error("ADMIN_HASH_INVALID");
+    }
+
+    const key = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(password),
+        "PBKDF2",
+        false,
+        ["deriveBits"]
+    );
+
+    const derived = new Uint8Array(
+        await crypto.subtle.deriveBits(
+            {
+                name: "PBKDF2",
+                salt,
+                iterations: 600000,
+                hash: "SHA-256"
+            },
+            key,
+            256
+        )
+    );
+
+    let difference = 0;
+
+    for (let i = 0; i < expected.length; i++) {
+        difference |= derived[i] ^ expected[i];
+    }
+
+    return difference === 0;
+}
+
+function adminSessionCookie(token) {
+    return `${ADMIN_SESSION_COOKIE}=${token}; Path=/; Max-Age=${ADMIN_SESSION_SECONDS}; HttpOnly; Secure; SameSite=Lax`;
+}
+
+function clearAdminSessionCookie() {
+    return `${ADMIN_SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
+}
+
+async function getAdminSession(request, env) {
+    const token = getCookie(request, ADMIN_SESSION_COOKIE);
+
+    if (!token || !/^[a-f0-9]{64}$/.test(token)) {
+        return null;
+    }
+
+    const tokenHash = await sha256(token);
+    const adminEmail = normalizeEmail(env.ADMIN_EMAIL);
+
+    if (!adminEmail) return null;
+
+    return env.DB.prepare(`
+        SELECT
+            s.id AS session_id,
+            s.user_id,
+            s.expires_at,
+            u.email,
+            u.name
+        FROM admin_sessions s
+        INNER JOIN users u ON u.id = s.user_id
+        WHERE s.token_hash = ?
+        AND s.revoked_at IS NULL
+        AND julianday(s.expires_at) > julianday('now')
+        AND u.status = 'active'
+        AND lower(u.email) = ?
+        LIMIT 1
+    `).bind(tokenHash, adminEmail).first();
+}
+
+async function adminLogin(request, env, origin) {
+    if (
+        !env.DB ||
+        !env.ADMIN_EMAIL ||
+        !env.ADMIN_PASSWORD_HASH
+    ) {
+        return json({
+            success: false,
+            error: "ADMIN_SERVICE_NOT_CONFIGURED"
+        }, 503, origin);
+    }
+
+    const userSession = await getSession(request, env);
+    const adminEmail = normalizeEmail(env.ADMIN_EMAIL);
+
+    if (!userSession || !adminEmail || userSession.email !== adminEmail) {
+        return json({
+            success: false,
+            error: "ADMIN_USER_REQUIRED"
+        }, 403, origin);
+    }
+
+    const contentType = request.headers.get("Content-Type") || "";
+
+    if (!/^application\/json(?:\s*;|\s*$)/i.test(contentType)) {
+        return json({
+            success: false,
+            error: "UNSUPPORTED_CONTENT_TYPE"
+        }, 415, origin);
+    }
+
+    let body;
+
+    try {
+        const raw = await request.text();
+
+        if (raw.length > 2048) {
+            return json({
+                success: false,
+                error: "REQUEST_TOO_LARGE"
+            }, 413, origin);
+        }
+
+        body = JSON.parse(raw);
+    } catch {
+        return json({
+            success: false,
+            error: "INVALID_REQUEST_BODY"
+        }, 400, origin);
+    }
+
+    const password = body?.password;
+
+    if (
+        typeof password !== "string" ||
+        password.length < 1 ||
+        password.length > 256
+    ) {
+        return json({
+            success: false,
+            error: "INVALID_CREDENTIALS"
+        }, 400, origin);
+    }
+
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const limitKey = await sha256(`${adminEmail}:${ip}`);
+
+    const limit = await env.DB.prepare(`
+        SELECT attempts, locked_until
+        FROM admin_login_limits
+        WHERE key_hash = ?
+        LIMIT 1
+    `).bind(limitKey).first();
+
+    if (
+        limit?.locked_until &&
+        new Date(limit.locked_until).getTime() > Date.now()
+    ) {
+        return json({
+            success: false,
+            error: "ADMIN_LOGIN_RATE_LIMITED"
+        }, 429, origin);
+    }
+
+    let validPassword = false;
+
+    try {
+        validPassword = await verifyAdminPassword(
+            password,
+            env.ADMIN_PASSWORD_HASH
+        );
+    } catch {
+        return json({
+            success: false,
+            error: "ADMIN_AUTH_CONFIGURATION_INVALID"
+        }, 503, origin);
+    }
+
+    if (!validPassword) {
+        await env.DB.prepare(`
+            INSERT INTO admin_login_limits (
+                key_hash,
+                attempts,
+                window_started_at,
+                locked_until,
+                updated_at
+            )
+            VALUES (
+                ?,
+                1,
+                CURRENT_TIMESTAMP,
+                NULL,
+                CURRENT_TIMESTAMP
+            )
+            ON CONFLICT(key_hash) DO UPDATE SET
+                attempts = CASE
+                    WHEN julianday(window_started_at) <
+                         julianday('now', '-15 minutes')
+                    THEN 1
+                    ELSE attempts + 1
+                END,
+                locked_until = CASE
+                    WHEN julianday(window_started_at) <
+                         julianday('now', '-15 minutes')
+                    THEN NULL
+                    WHEN attempts + 1 >= 5
+                    THEN datetime('now', '+15 minutes')
+                    ELSE locked_until
+                END,
+                window_started_at = CASE
+                    WHEN julianday(window_started_at) <
+                         julianday('now', '-15 minutes')
+                    THEN CURRENT_TIMESTAMP
+                    ELSE window_started_at
+                END,
+                updated_at = CURRENT_TIMESTAMP
+        `).bind(limitKey).run();
+
+        return json({
+            success: false,
+            error: "INVALID_ADMIN_PASSWORD"
+        }, 401, origin);
+    }
+
+    await env.DB.prepare(`
+        DELETE FROM admin_login_limits
+        WHERE key_hash = ?
+    `).bind(limitKey).run();
+
+    const token = randomToken();
+    const tokenHash = await sha256(token);
+    const sessionId = randomId();
+
+    await env.DB.prepare(`
+        INSERT INTO admin_sessions (
+            id,
+            user_id,
+            token_hash,
+            expires_at
+        )
+        VALUES (
+            ?,
+            ?,
+            ?,
+            datetime('now', '+30 minutes')
+        )
+    `).bind(
+        sessionId,
+        userSession.user_id,
+        tokenHash
+    ).run();
+
+    const response = json({
+        success: true,
+        admin: {
+            email: adminEmail
+        },
+        expires_in: ADMIN_SESSION_SECONDS
+    }, 200, origin);
+
+    response.headers.append(
+        "Set-Cookie",
+        adminSessionCookie(token)
+    );
+
+    return response;
+}
+
+async function getAdminMe(request, env, origin) {
+    if (!env.DB || !env.ADMIN_EMAIL) {
+        return json({
+            success: false,
+            error: "ADMIN_SERVICE_NOT_CONFIGURED"
+        }, 503, origin);
+    }
+
+    const session = await getAdminSession(request, env);
+
+    if (!session) {
+        return json({
+            success: false,
+            error: "ADMIN_UNAUTHENTICATED"
+        }, 401, origin);
+    }
+
+    return json({
+        success: true,
+        admin: {
+            email: session.email,
+            name: session.name
+        },
+        expires_at: session.expires_at
+    }, 200, origin);
+}
+
+async function adminLogout(request, env, origin) {
+    if (!env.DB) {
+        return json({
+            success: false,
+            error: "SERVICE_NOT_CONFIGURED"
+        }, 503, origin);
+    }
+
+    const token = getCookie(request, ADMIN_SESSION_COOKIE);
+
+    if (token && /^[a-f0-9]{64}$/.test(token)) {
+        const tokenHash = await sha256(token);
+
+        await env.DB.prepare(`
+            UPDATE admin_sessions
+            SET revoked_at = CURRENT_TIMESTAMP
+            WHERE token_hash = ?
+            AND revoked_at IS NULL
+        `).bind(tokenHash).run();
+    }
+
+    const response = json({
+        success: true,
+        message: "ADMIN_LOGGED_OUT"
+    }, 200, origin);
+
+    response.headers.append(
+        "Set-Cookie",
+        clearAdminSessionCookie()
+    );
+
+    return response;
+}
+
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
@@ -767,6 +1165,28 @@ export default {
                 url.pathname === "/api/auth/logout"
             ) {
                 return await logout(request, env, origin);
+            }
+
+
+            if (
+                request.method === "POST" &&
+                url.pathname === "/api/admin/login"
+            ) {
+                return await adminLogin(request, env, origin);
+            }
+
+            if (
+                request.method === "GET" &&
+                url.pathname === "/api/admin/me"
+            ) {
+                return await getAdminMe(request, env, origin);
+            }
+
+            if (
+                request.method === "POST" &&
+                url.pathname === "/api/admin/logout"
+            ) {
+                return await adminLogout(request, env, origin);
             }
 
             return json({
