@@ -1085,6 +1085,159 @@ async function adminLogout(request, env, origin) {
     return response;
 }
 
+
+async function getAdminDashboard(request, env, origin) {
+    if (!env.DB || !env.ADMIN_EMAIL) {
+        return json({
+            success: false,
+            error: "ADMIN_SERVICE_NOT_CONFIGURED"
+        }, 503, origin);
+    }
+
+    const admin = await getAdminSession(request, env);
+
+    if (!admin) {
+        return json({
+            success: false,
+            error: "ADMIN_UNAUTHENTICATED"
+        }, 401, origin);
+    }
+
+    const db = env.DB;
+
+    const [
+        users,
+        products,
+        orders,
+        revenue,
+        sales,
+        pending,
+        recentProducts,
+        recentUsers
+    ] = await Promise.all([
+        db.prepare(`
+            SELECT COUNT(*) AS total
+            FROM users
+            WHERE status = 'active'
+        `).first(),
+
+        db.prepare(`
+            SELECT COUNT(*) AS total
+            FROM products
+            WHERE status = 'published'
+        `).first(),
+
+        db.prepare(`
+            SELECT COUNT(*) AS total
+            FROM orders
+            WHERE date(created_at) = date('now')
+        `).first(),
+
+        db.prepare(`
+            SELECT o.currency, SUM(o.amount) AS total
+            FROM orders o
+            INNER JOIN payments p ON p.order_id = o.id
+            WHERE o.status = 'paid'
+              AND p.status = 'approved'
+              AND date(COALESCE(p.paid_at, p.created_at)) = date('now')
+            GROUP BY o.currency
+        `).all(),
+
+        db.prepare(`
+            SELECT
+                date(COALESCE(p.paid_at, p.created_at)) AS day,
+                o.currency,
+                SUM(o.amount) AS total
+            FROM orders o
+            INNER JOIN payments p ON p.order_id = o.id
+            WHERE o.status = 'paid'
+              AND p.status = 'approved'
+              AND date(COALESCE(p.paid_at, p.created_at))
+                    BETWEEN date('now', '-6 days') AND date('now')
+            GROUP BY day, o.currency
+            ORDER BY day ASC
+        `).all(),
+
+        db.prepare(`
+            SELECT
+                o.id,
+                o.product_title,
+                o.amount,
+                o.currency,
+                o.created_at,
+                u.name AS user_name,
+                u.email AS user_email,
+                p.card_last_four,
+                p.tracking_code,
+                p.created_at AS payment_created_at
+            FROM orders o
+            INNER JOIN users u ON u.id = o.user_id
+            INNER JOIN payments p ON p.order_id = o.id
+            WHERE o.status = 'pending_review'
+              AND p.status = 'pending'
+            ORDER BY p.created_at DESC
+            LIMIT 10
+        `).all(),
+
+        db.prepare(`
+            SELECT
+                p.id,
+                p.title,
+                p.category,
+                p.price_amount,
+                p.currency,
+                p.status,
+                p.created_at,
+                (
+                    SELECT COUNT(*)
+                    FROM orders o
+                    WHERE o.product_id = p.id
+                      AND o.status = 'paid'
+                ) AS sales
+            FROM products p
+            ORDER BY p.created_at DESC
+            LIMIT 10
+        `).all(),
+
+        db.prepare(`
+            SELECT
+                u.id,
+                u.name,
+                u.email,
+                u.status,
+                u.created_at,
+                COUNT(
+                    CASE WHEN o.status = 'paid' THEN 1 END
+                ) AS purchase_count
+            FROM users u
+            LEFT JOIN orders o ON o.user_id = u.id
+            GROUP BY u.id
+            ORDER BY u.created_at DESC
+            LIMIT 10
+        `).all()
+    ]);
+
+    return json({
+        success: true,
+        timezone: "UTC",
+        admin: {
+            name: admin.name,
+            email: admin.email
+        },
+        stats: {
+            active_users: users?.total || 0,
+            published_products: products?.total || 0,
+            orders_today: orders?.total || 0,
+            revenue_today: revenue.results || []
+        },
+        sales_by_day: sales.results || [],
+        pending_orders: pending.results || [],
+        recent_products: recentProducts.results || [],
+        recent_users: recentUsers.results || [],
+        generated_at: new Date().toISOString()
+    }, 200, origin);
+}
+
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
@@ -1173,6 +1326,13 @@ export default {
                 url.pathname === "/api/admin/login"
             ) {
                 return await adminLogin(request, env, origin);
+            }
+
+            if (
+                request.method === "GET" &&
+                url.pathname === "/api/admin/dashboard"
+            ) {
+                return await getAdminDashboard(request, env, origin);
             }
 
             if (

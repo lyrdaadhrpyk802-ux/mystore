@@ -506,6 +506,19 @@ async function testAdminAuth(env, db, email) {
         "USER_COOKIE_ACCEPTED_AS_ADMIN"
     );
 
+    const dashboardUnauthorized = await apiRequest(
+        adminEnv,
+        "/api/admin/dashboard",
+        "GET",
+        null,
+        null
+    );
+
+    assert(
+        dashboardUnauthorized.status === 401,
+        "DASHBOARD_ACCEPTED_UNAUTHENTICATED_REQUEST"
+    );
+
     const login = await apiRequest(
         adminEnv,
         "/api/admin/login",
@@ -543,6 +556,57 @@ async function testAdminAuth(env, db, email) {
 
     assert(me.status === 200, "ADMIN_ME_FAILED");
     assert(meData.admin?.email === email, "ADMIN_EMAIL_MISMATCH");
+
+    const dashboard = await apiRequest(
+        adminEnv,
+        "/api/admin/dashboard",
+        "GET",
+        null,
+        adminCookie
+    );
+
+    const dashboardData = await responseJson(dashboard);
+
+    assert(
+        dashboard.status === 200,
+        "ADMIN_DASHBOARD_REQUEST_FAILED"
+    );
+
+    assert(
+        dashboardData.success === true,
+        "ADMIN_DASHBOARD_RESPONSE_FAILED"
+    );
+
+    assert(
+        dashboardData.admin?.email === email,
+        "ADMIN_DASHBOARD_ADMIN_MISMATCH"
+    );
+
+    assert(
+        dashboardData.timezone === "UTC",
+        "ADMIN_DASHBOARD_TIMEZONE_MISMATCH"
+    );
+
+    assert(
+        dashboardData.stats &&
+        typeof dashboardData.stats.active_users === "number" &&
+        typeof dashboardData.stats.published_products === "number" &&
+        typeof dashboardData.stats.orders_today === "number" &&
+        Array.isArray(dashboardData.stats.revenue_today),
+        "ADMIN_DASHBOARD_STATS_INVALID"
+    );
+
+    for (const key of [
+        "sales_by_day",
+        "pending_orders",
+        "recent_products",
+        "recent_users"
+    ]) {
+        assert(
+            Array.isArray(dashboardData[key]),
+            `ADMIN_DASHBOARD_${key.toUpperCase()}_INVALID`
+        );
+    }
 
     const normalMe = await apiRequest(
         adminEnv,
@@ -620,6 +684,9 @@ async function testAdminAuth(env, db, email) {
             "admin_login",
             "admin_session_cookie",
             "admin_me",
+            "dashboard_unauthorized_rejected",
+            "dashboard_authenticated_access",
+            "dashboard_response_structure",
             "admin_logout",
             "admin_session_revocation",
             "five_failed_attempts",
