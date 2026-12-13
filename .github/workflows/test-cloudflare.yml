@@ -111,3 +111,12 @@ jobs:
           printf '%s' "$TEST_RUN_SECRET" | \
             npx wrangler secret put TEST_RUN_SECRET \
             --config wrangler.test.jsonc
+
+      - name: Run real D1 concurrency tests
+        env:
+          TEST_RUN_SECRET: ${{ secrets.TEST_RUN_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer $TEST_RUN_SECRET" \
+            https://sourcemarket-api-test.alideveloper.workers.dev/run-tests
