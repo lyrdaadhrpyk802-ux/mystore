@@ -1220,9 +1220,9 @@ async function testAdminAuth(env, db, email, otherEmail) {
     const publicSettings = await responseJson(publicSettingsResponse);
 
     assert(publicSettingsResponse.status === 200, "PHASE5_PUBLIC_SETTINGS_FAILED");
-    assert(publicSettings.enabled === true, "PHASE5_SETTINGS_NOT_ENABLED");
+    assert(publicSettings.settings?.enabled === true, "PHASE5_SETTINGS_NOT_ENABLED");
     assert(
-        publicSettings.card_number === "6037991234567890",
+        publicSettings.settings?.card_number === "6037991234567890",
         "PHASE5_PUBLIC_CARD_MISSING"
     );
 
