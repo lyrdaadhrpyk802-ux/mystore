@@ -24,3 +24,6 @@ assets/*.before_*
 
 # Local project dumps
 siteall_files.txt
+
+# Handover / prompt artifacts (must never be committed)
+*HANDOVER*
