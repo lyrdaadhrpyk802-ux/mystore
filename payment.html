@@ -17,7 +17,6 @@
   <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
   <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></symbol>
-  <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></symbol>
   <symbol id="i-ig" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></symbol>
@@ -32,135 +31,115 @@
     <a class="logo" href="index.html"><span class="logo-mark"><svg><use href="#i-logo"/></svg></span>سورس<b>مارکت</b></a>
     <div class="search"><svg><use href="#i-search"/></svg><input type="text" placeholder="جستجو..."></div>
     <div class="header-actions">
-      <a class="iconbtn cart" href="dashboard.html" aria-label="سبد خرید"><svg><use href="#i-cart"/></svg><span class="badge">۲</span></a>
-      <a class="login" href="login.html"><svg><use href="#i-user"/></svg>حساب من</a>
+      <a class="iconbtn cart" href="dashboard.html" aria-label="سبد خرید"><svg><use href="#i-cart"/></svg><span class="badge">۰</span></a>
+      <a class="login" href="login.html"><svg><use href="#i-user"/></svg>ورود | ثبت‌نام</a>
     </div>
   </div>
 </header>
 
-<main class="wrap">
+<main class="wrap" data-payment-page>
   <div class="crumb">
     <a href="index.html">خانه</a><span class="sep">/</span>
-    <a href="detail.html">ربات پنل مدیریت گروه</a><span class="sep">/</span>
     <span>پرداخت</span>
   </div>
 
   <div class="page-head">
     <h1><svg><use href="#i-card"/></svg>تکمیل خرید</h1>
-    <p>مراحل پرداخت را طی کنید — پس از تایید، سورس سریع تحویل داده می‌شود.</p>
+    <p>مبلغ را کارت‌به‌کارت کنید و رسید را ارسال نمایید. سفارش پس از تأیید دستی ادمین فعال می‌شود.</p>
   </div>
 
-  <div class="checkout">
-    <!-- FORM -->
+  <div id="pay-loading" class="pay-state">
+    <p>در حال بارگذاری اطلاعات سفارش...</p>
+  </div>
+
+  <div id="pay-error" class="pay-state pay-error" hidden></div>
+
+  <div id="pay-content" class="checkout" hidden>
     <div>
-      <!-- Step 1: contact -->
       <div class="form-card">
-        <h2><svg><use href="#i-user"/></svg>اطلاعات تماس <span class="step">۱</span></h2>
-        <div class="field-row">
-          <div class="field">
-            <label>نام و نام خانوادگی</label>
-            <input type="text" placeholder="مثلاً علی رضایی" value="علی رضایی">
-          </div>
-          <div class="field">
-            <label>ایمیل</label>
-            <input type="email" placeholder="email@example.com" value="ali@example.com">
+        <h2><svg><use href="#i-cart"/></svg>خلاصه سفارش</h2>
+        <div class="pay-order-row">
+          <div class="pay-order-label">محصول</div>
+          <div id="pay-order-title" class="pay-order-value">—</div>
+        </div>
+        <div class="pay-order-row">
+          <div class="pay-order-label">مبلغ قابل پرداخت</div>
+          <div id="pay-amount" class="pay-order-value pay-amount">—</div>
+        </div>
+        <div class="pay-order-row">
+          <div class="pay-order-label">وضعیت</div>
+          <div id="pay-status" class="pay-order-value pay-status">—</div>
+        </div>
+        <div class="pay-order-row">
+          <div class="pay-order-label">مهلت پرداخت</div>
+          <div class="pay-order-value">
+            <span id="pay-expires">—</span>
+            <div id="pay-countdown" class="pay-countdown" hidden></div>
           </div>
         </div>
       </div>
 
-      <!-- Step 2: card-to-card -->
-      <div class="form-card">
-        <h2><svg><use href="#i-card"/></svg>پرداخت کارت‌به‌کارت <span class="step">۲</span></h2>
-        <p style="font-size:13px;color:var(--ink-soft);margin-bottom:14px">مبلغ سفارش را به شماره کارت زیر واریز کرده و سپس چهار رقم آخر کارت مبدا و رسید (در صورت داشتن) را وارد کنید. سفارش پس از تأیید دستی ادمین (حداکثر ۱۵ دقیقه) فعال می‌شود.</p>
-
-        <div class="card-pay-box">
-          <div class="merchant">
-            <div class="mc-av">SM</div>
-            <div>
-              <b>به نام سورس‌مارکت رسمی</b>
-              <small>بانک ملت — کارت پاینده</small>
+      <div id="pay-settings" class="form-card" hidden>
+        <h2><svg><use href="#i-card"/></svg>اطلاعات پرداخت کارت‌به‌کارت</h2>
+        <div class="pay-card-box">
+          <div class="pay-card-row">
+            <div class="pay-card-label">شماره کارت مقصد</div>
+            <div class="pay-card-number copyable">
+              <span id="pay-card-number">—</span>
+              <button id="pay-copy-card" type="button" class="btn ghost sm"><svg><use href="#i-copy"/></svg>کپی</button>
             </div>
           </div>
-
-          <div class="field">
-            <label>شماره کارت مقصد</label>
-            <div class="card-no copyable">
-              <input maxlength="4" value="۶۱۰۴" readonly>
-              <input maxlength="4" value="۳۴۵۲" readonly>
-              <input maxlength="4" value="۷۸۹۰" readonly>
-              <input maxlength="4" value="۱۲۳۴" readonly>
-            </div>
-            <button class="copy-btn" onclick="copyCard()"><svg><use href="#i-copy"/></svg>کپی شماره کارت</button>
+          <div class="pay-card-row">
+            <div class="pay-card-label">به نام</div>
+            <div id="pay-card-holder" class="pay-card-value">—</div>
           </div>
-
-          <div class="field">
-            <label>چهار رقم آخر کارت مبدا (پرداخت‌کننده)</label>
-            <input type="text" maxlength="4" placeholder="مثلاً ۸۸۲۱" inputmode="numeric">
-          </div>
-
-          <div class="field">
-            <label>کد پیگیری (اختیاری)</label>
-            <input type="text" placeholder="در صورت داشتن رسید بانکی">
-          </div>
-
-          <div class="field">
-            <label>توضیح (اختیاری)</label>
-            <textarea rows="2" placeholder="در صورت نیاز توضیح بنویسید..."></textarea>
+          <div class="pay-card-row">
+            <div class="pay-card-label">دستورالعمل</div>
+            <p id="pay-instructions" class="pay-instructions">—</p>
           </div>
         </div>
       </div>
 
-      <!-- Step 3: confirm -->
-      <div class="form-card">
-        <h2><svg><use href="#i-shield"/></svg>تایید نهایی <span class="step">۳</span></h2>
-        <label class="filter-opt" style="padding:4px 0;font-size:13px">
-          <input type="checkbox"> قوانین و مقررات فروشگاه را مطالعه کرده و می‌پذیرم.
-        </label>
-        <label class="filter-opt" style="padding:4px 0;font-size:13px">
-          <input type="checkbox"> با سیاست بازگشت وجه سورس‌های دیجیتال موافقم.
-        </label>
-        <div style="margin-top:14px">
-          <a class="btn block" href="success.html">پرداخت شد — ثبت سفارش <svg><use href="#i-check"/></svg></a>
+      <form id="pay-form" class="form-card" novalidate>
+        <h2><svg><use href="#i-shield"/></svg>ارسال رسید پرداخت</h2>
+        <p class="pay-help">برای ثبت رسید، کد پیگیری تراکنش، چهار رقم آخر کارت مبدأ و تصویر رسید را وارد کنید. ارسال رسید به معنای تأیید پرداخت نیست؛ سفارش پس از بررسی ادمین فعال می‌شود.</p>
+
+        <div class="field">
+          <label for="pay-tracking-code">کد پیگیری</label>
+          <input id="pay-tracking-code" type="text" maxlength="64" autocomplete="off" placeholder="کد پیگیری تراکنش بانکی">
+          <div class="hint">۳ تا ۶۴ کاراکتر — الزامی</div>
         </div>
+
+        <div class="field">
+          <label for="pay-card-last-four">چهار رقم آخر کارت مبدأ</label>
+          <input id="pay-card-last-four" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" placeholder="مثلاً ۸۸۲۱">
+          <div class="hint">دقیقاً ۴ رقم — الزامی</div>
+        </div>
+
+        <div class="field">
+          <label for="pay-receipt">فایل رسید</label>
+          <input id="pay-receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf">
+          <div id="pay-receipt-hint" class="hint" data-kind="">حداکثر ۵ مگابایت — JPEG، PNG، WebP یا PDF.</div>
+        </div>
+
+        <div id="pay-form-message" class="pay-form-message" role="status" aria-live="polite" hidden></div>
+
+        <button id="pay-submit" class="btn block" type="submit">ثبت رسید پرداخت</button>
+      </form>
+
+      <div class="pay-back-row">
+        <a id="pay-back-dashboard" class="btn ghost block sm" href="dashboard.html" hidden>بازگشت به داشبورد</a>
       </div>
     </div>
 
-    <!-- SUMMARY -->
     <aside class="summary">
-      <h3>خلاصه سفارش</h3>
-
-      <div class="sum-item">
-        <div class="si-thumb"><svg><use href="#i-bot"/></svg></div>
-        <div class="si-info">
-          <b>ربات پنل مدیریت گروه پیشرفته</b>
-          <small>ربات تلگرام / نسخه ۲.۴</small>
-        </div>
-        <div class="si-price">۱۴۵,۰۰۰</div>
-      </div>
-
-      <div class="sum-item">
-        <div class="si-thumb"><svg><use href="#i-bot"/></svg></div>
-        <div class="si-info">
-          <b>افزونه ضد اسپم هوشمند</b>
-          <small>افزونه اختیاری</small>
-        </div>
-        <div class="si-price">۴۵,۰۰۰</div>
-      </div>
-
-      <div class="sum-calc">
-        <div class="row"><span>جمع کالاها</span><span>۱۹۰,۰۰۰ ت</span></div>
-        <div class="row"><span>تخفیف</span><span style="color:var(--green)">−۲۵,۰۰۰ ت</span></div>
-        <div class="row"><span>کارمزد درگاه</span><span>۰ ت</span></div>
-        <div class="row total"><span>مبلغ قابل پرداخت</span><span class="v">۱۶۵,۰۰۰ ت</span></div>
-      </div>
-
+      <h3>راهنمای پرداخت</h3>
       <div class="secure-note">
         <svg><use href="#i-shield"/></svg>
-        <span>تراکنش کارت‌به‌کارت با تأیید دستی ادمین و ضمانت بازگشت وجه در صورت عدم تحویل.</span>
+        <span>۱. مبلغ نمایش‌داده‌شده را به شماره کارت مقصد واریز کنید.<br>۲. چهار رقم آخر کارت مبدأ و کد پیگیری را یادداشت کنید.<br>۳. تصویر رسید را ارسال کنید.<br>۴. سفارش پس از تأیید ادمین (حداکثر چند ساعت) فعال می‌شود.</span>
       </div>
-
       <div style="margin-top:14px;display:grid;gap:6px">
-        <a class="btn ghost block sm" href="detail.html">بازگشت به جزئیات</a>
+        <a class="btn ghost block sm" href="dashboard.html">بازگشت به داشبورد</a>
       </div>
     </aside>
   </div>
@@ -185,14 +164,44 @@
   </div>
 </footer>
 
-<script>
-function copyCard(){
-  const n = ["۶۱۰۴","۳۴۵۲","۷۸۹۰","۱۲۳۴"].join("");
-  navigator.clipboard && navigator.clipboard.writeText(n.replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
-  alert("شماره کارت کپی شد: 6104-3452-7890-1234");
-}
-</script>
+<style>
+.pay-state{padding:24px 4px;text-align:center;color:var(--ink-soft);font-size:14px}
+.pay-error{color:var(--red-dark);font-weight:700}
+.pay-order-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.pay-order-row:last-child{border-bottom:none}
+.pay-order-label{color:var(--ink-soft);font-size:13px;flex-shrink:0}
+.pay-order-value{font-weight:700;font-size:14px;text-align:left;word-break:break-word}
+.pay-amount{color:var(--red);font-size:16px}
+.pay-status[data-status="pending_payment"]{color:var(--amber)}
+.pay-status[data-status="pending_review"]{color:var(--blue)}
+.pay-status[data-status="paid"]{color:var(--green)}
+.pay-status[data-status="rejected"]{color:var(--red)}
+.pay-status[data-status="expired"]{color:var(--ink-soft)}
+.pay-countdown{font-size:12px;color:var(--amber);margin-top:4px;font-weight:600}
+.pay-countdown[data-type="expired"]{color:var(--red)}
+.pay-card-box{display:flex;flex-direction:column;gap:14px}
+.pay-card-row{display:flex;flex-direction:column;gap:6px}
+.pay-card-label{font-size:12.5px;color:var(--ink-soft);font-weight:600}
+.pay-card-number{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pay-card-number span{font-weight:800;font-size:17px;letter-spacing:2px;direction:ltr;font-family:inherit}
+.pay-card-value{font-weight:700;font-size:14px}
+.pay-instructions{font-size:13px;line-height:1.9;color:var(--ink);white-space:pre-line;margin:0}
+.pay-help{font-size:13px;color:var(--ink-soft);margin-bottom:14px;line-height:1.9}
+.pay-form-message{margin-top:14px;padding:10px 12px;border-radius:9px;font-size:13px;line-height:1.7;border:1px solid var(--line);background:var(--bg)}
+.pay-form-message[data-type="error"]{background:var(--red-soft);border-color:var(--red);color:var(--red-dark)}
+.pay-form-message[data-type="success"]{background:#f0fdf4;border-color:var(--green);color:#15803d}
+.pay-form-message[data-type="info"]{background:var(--bg);color:var(--ink-soft)}
+.pay-back-row{margin-top:16px}
+.pay-notice{margin-top:16px;padding:14px;border-radius:10px;font-size:13px;line-height:1.8;border:1px solid var(--line);background:var(--bg)}
+.pay-notice[data-kind="info"]{background:#eff6ff;border-color:var(--blue);color:#1e40af}
+.pay-notice[data-kind="success"]{background:#f0fdf4;border-color:var(--green);color:#15803d}
+.pay-notice[data-kind="error"]{background:var(--red-soft);border-color:var(--red);color:var(--red-dark)}
+#pay-receipt-hint[data-kind="error"]{color:var(--red-dark)}
+#pay-receipt-hint[data-kind="ok"]{color:var(--green)}
+@media(max-width:640px){.pay-card-number span{font-size:15px;letter-spacing:1px}}
+</style>
 
 <script src="assets/auth.js" defer></script>
+<script src="assets/payment.js" defer></script>
 </body>
 </html>
