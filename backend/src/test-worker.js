@@ -1263,8 +1263,8 @@ async function testAdminAuth(env, db, email, otherEmail) {
 
     assert(
         disabledPublicResponse.status === 200 &&
-        disabledPublic.enabled === false &&
-        !disabledPublic.card_number,
+        disabledPublic.settings?.enabled === false &&
+        !disabledPublic.settings?.card_number,
         "PHASE5_DISABLED_CARD_EXPOSED"
     );
 
