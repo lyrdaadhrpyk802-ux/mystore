@@ -20,7 +20,7 @@ function json(data, status = 200, origin = null) {
     if (origin === APP_ORIGIN) {
         headers["Access-Control-Allow-Origin"] = APP_ORIGIN;
         headers["Access-Control-Allow-Credentials"] = "true";
-        headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS";
+        headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
         headers["Access-Control-Allow-Headers"] = "Content-Type";
         headers["Vary"] = "Origin";
     }
@@ -2768,7 +2768,7 @@ export default {
                 headers: {
                     "Access-Control-Allow-Origin": APP_ORIGIN,
                     "Access-Control-Allow-Credentials": "true",
-                    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
+                    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
                     "Access-Control-Allow-Headers": "Content-Type",
                     "Access-Control-Max-Age": "86400",
                     "Vary": "Origin"
