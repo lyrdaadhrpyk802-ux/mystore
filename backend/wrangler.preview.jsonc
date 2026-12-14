@@ -1,0 +1,18 @@
+{
+    "$schema": "./node_modules/wrangler/config-schema.json",
+    "name": "sourcemarket-api-preview",
+    "main": "src/index.js",
+    "compatibility_date": "2026-12-13",
+    "workers_dev": true,
+    "observability": {
+        "enabled": true
+    },
+    "d1_databases": [
+        {
+            "binding": "DB",
+            "database_name": "sourcemarket-test-db",
+            "database_id": "f2446edf-39a9-4540-818b-13798b8e69dd",
+            "migrations_dir": "migrations"
+        }
+    ]
+}
