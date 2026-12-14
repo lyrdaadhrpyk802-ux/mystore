@@ -836,6 +836,32 @@ async function testAdminAuth(env, db, email, otherEmail) {
 
     assert(disposableProduct.status === 201, "DISPOSABLE_PRODUCT_CREATE_FAILED");
 
+    const unpublishedProductResponse = await apiRequest(
+        adminEnv,
+        `/api/products/${disposableData.product_id}`,
+        "GET"
+    );
+
+    assert(
+        unpublishedProductResponse.status === 404,
+        "UNPUBLISHED_PRODUCT_DETAILS_EXPOSED"
+    );
+
+    const unpublishedListResponse = await apiRequest(
+        adminEnv,
+        "/api/products",
+        "GET"
+    );
+    const unpublishedListData = await responseJson(unpublishedListResponse);
+
+    assert(
+        !unpublishedListData.products.some(
+            item => item.id === disposableData.product_id
+        ),
+        "UNPUBLISHED_PRODUCT_IN_PUBLIC_LIST"
+    );
+
+
     const disposableDelete = await apiRequest(
         adminEnv,
         `/api/admin/products/${disposableData.product_id}`,
@@ -928,6 +954,85 @@ async function testAdminAuth(env, db, email, otherEmail) {
         adminCookie
     );
     assert(orderProductPublish.status === 200, "ORDER_TEST_PRODUCT_PUBLISH_FAILED");
+
+    // PUBLIC_PRODUCT_API_TESTS
+    const publicProductsResponse = await apiRequest(
+        adminEnv,
+        "/api/products",
+        "GET"
+    );
+    const publicProductsData = await responseJson(publicProductsResponse);
+
+    assert(publicProductsResponse.status === 200, "PUBLIC_PRODUCT_LIST_FAILED");
+    assert(publicProductsData.success === true, "PUBLIC_PRODUCT_LIST_INVALID");
+    assert(Array.isArray(publicProductsData.products), "PUBLIC_PRODUCT_LIST_MISSING");
+    assert(
+        publicProductsData.products.some(item => item.id === orderProductId),
+        "PUBLISHED_PRODUCT_MISSING_FROM_PUBLIC_LIST"
+    );
+    assert(
+        !JSON.stringify(publicProductsData).includes("file_key") &&
+        !JSON.stringify(publicProductsData).includes("image_key"),
+        "PUBLIC_PRODUCT_LIST_EXPOSED_PRIVATE_KEYS"
+    );
+
+    const publicProductResponse = await apiRequest(
+        adminEnv,
+        `/api/products/${orderProductId}`,
+        "GET"
+    );
+    const publicProductData = await responseJson(publicProductResponse);
+
+    assert(publicProductResponse.status === 200, "PUBLIC_PRODUCT_DETAILS_FAILED");
+    assert(
+        publicProductData.success === true &&
+        publicProductData.product?.id === orderProductId,
+        "PUBLIC_PRODUCT_DETAILS_INVALID"
+    );
+    assert(
+        !JSON.stringify(publicProductData).includes("file_key") &&
+        !JSON.stringify(publicProductData).includes("image_key"),
+        "PUBLIC_PRODUCT_DETAILS_EXPOSED_PRIVATE_KEYS"
+    );
+
+    const filteredProductsResponse = await apiRequest(
+        adminEnv,
+        "/api/products?category=Testing",
+        "GET"
+    );
+    const filteredProductsData = await responseJson(filteredProductsResponse);
+
+    assert(filteredProductsResponse.status === 200, "PUBLIC_PRODUCT_FILTER_FAILED");
+    assert(
+        filteredProductsData.products.every(item => item.category === "Testing"),
+        "PUBLIC_PRODUCT_CATEGORY_FILTER_INVALID"
+    );
+
+    const searchProductsResponse = await apiRequest(
+        adminEnv,
+        "/api/products?search=Phase%203%20Order",
+        "GET"
+    );
+    const searchProductsData = await responseJson(searchProductsResponse);
+
+    assert(searchProductsResponse.status === 200, "PUBLIC_PRODUCT_SEARCH_FAILED");
+    assert(
+        searchProductsData.products.some(item => item.id === orderProductId),
+        "PUBLIC_PRODUCT_SEARCH_RESULT_MISSING"
+    );
+
+    const missingPublicProductResponse = await apiRequest(
+        adminEnv,
+        `/api/products/${crypto.randomUUID()}`,
+        "GET"
+    );
+
+    assert(
+        missingPublicProductResponse.status === 404,
+        "UNKNOWN_PUBLIC_PRODUCT_WAS_EXPOSED"
+    );
+    // END PUBLIC_PRODUCT_API_TESTS
+
 
     const ordersUnauthorized = await apiRequest(
         adminEnv,

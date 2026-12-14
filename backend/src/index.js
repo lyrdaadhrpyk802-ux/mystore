@@ -1204,6 +1204,106 @@ async function requireAdmin(request, env, origin) {
     return { admin };
 }
 
+
+async function getPublicProducts(request, env, origin) {
+    if (!env.DB) {
+        return json({
+            success: false,
+            error: "SERVICE_NOT_CONFIGURED"
+        }, 503, origin);
+    }
+
+    const url = new URL(request.url);
+    const search = (url.searchParams.get("search") || "").trim().slice(0, 120);
+    const category = (url.searchParams.get("category") || "").trim().slice(0, 80);
+
+    let query = `
+        SELECT
+            id,
+            title,
+            description,
+            category,
+            price_amount,
+            currency,
+            is_free,
+            version,
+            created_at,
+            updated_at
+        FROM products
+        WHERE status = 'published'
+    `;
+
+    const bindings = [];
+
+    if (search) {
+        query += " AND (title LIKE ? OR description LIKE ?)";
+        bindings.push(`%${search}%`, `%${search}%`);
+    }
+
+    if (category) {
+        query += " AND category = ?";
+        bindings.push(category);
+    }
+
+    query += " ORDER BY created_at DESC LIMIT 100";
+
+    const result = await env.DB.prepare(query)
+        .bind(...bindings)
+        .all();
+
+    const categories = await env.DB.prepare(`
+        SELECT DISTINCT category
+        FROM products
+        WHERE status = 'published'
+        ORDER BY category ASC
+    `).all();
+
+    return json({
+        success: true,
+        products: result.results || [],
+        categories: (categories.results || []).map(row => row.category)
+    }, 200, origin);
+}
+
+async function getPublicProductDetails(request, env, origin, productId) {
+    if (!env.DB) {
+        return json({
+            success: false,
+            error: "SERVICE_NOT_CONFIGURED"
+        }, 503, origin);
+    }
+
+    const product = await env.DB.prepare(`
+        SELECT
+            id,
+            title,
+            description,
+            category,
+            price_amount,
+            currency,
+            is_free,
+            version,
+            created_at,
+            updated_at
+        FROM products
+        WHERE id = ?
+          AND status = 'published'
+        LIMIT 1
+    `).bind(productId).first();
+
+    if (!product) {
+        return json({
+            success: false,
+            error: "PRODUCT_NOT_AVAILABLE"
+        }, 404, origin);
+    }
+
+    return json({
+        success: true,
+        product
+    }, 200, origin);
+}
+
 async function getAdminProducts(request, env, origin) {
     const auth = await requireAdmin(request, env, origin);
     if (auth.response) return auth.response;
@@ -2747,6 +2847,26 @@ export default {
                 return await adminLogin(request, env, origin);
             }
 
+
+            if (
+                request.method === "GET" &&
+                url.pathname === "/api/products"
+            ) {
+                return await getPublicProducts(request, env, origin);
+            }
+
+            const publicProductMatch = url.pathname.match(
+                /^\/api\/products\/([a-f0-9-]{36})$/i
+            );
+
+            if (publicProductMatch && request.method === "GET") {
+                return await getPublicProductDetails(
+                    request,
+                    env,
+                    origin,
+                    publicProductMatch[1]
+                );
+            }
 
             if (
                 request.method === "GET" &&
