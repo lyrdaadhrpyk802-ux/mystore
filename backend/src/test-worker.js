@@ -3,6 +3,7 @@
 // ============================================
 
 import app, { hashOtp } from "./index.js";
+import { deleteObject } from "./storage.js";
 
 const TEST_OTP_SECRET = "SourceMarket-Isolated-Test-Secret-2026";
 
@@ -101,9 +102,45 @@ async function apiRequest(
         headers.set("Origin", origin);
     }
 
-    const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+    let requestBody = body;
 
-    if (body !== null && !isFormData) {
+    const isPaymentRequest =
+        method === "POST" &&
+        /^\/api\/orders\/[^/]+\/payment$/.test(path);
+
+    if (
+        isPaymentRequest &&
+        body !== null &&
+        !(body instanceof FormData)
+    ) {
+        const form = new FormData();
+
+        form.append("tracking_code", String(body.tracking_code || ""));
+        form.append("card_last_four", String(body.card_last_four || ""));
+
+        if (body.paid_at) {
+            form.append("paid_at", String(body.paid_at));
+        }
+
+        const pngSignature = new Uint8Array([
+            0x89, 0x50, 0x4E, 0x47,
+            0x0D, 0x0A, 0x1A, 0x0A
+        ]);
+
+        form.append(
+            "receipt",
+            new Blob([pngSignature], { type: "image/png" }),
+            "test-receipt.png"
+        );
+
+        requestBody = form;
+    }
+
+    const isFormData =
+        typeof FormData !== "undefined" &&
+        requestBody instanceof FormData;
+
+    if (requestBody !== null && !isFormData) {
         headers.set("Content-Type", "application/json");
     }
 
@@ -115,11 +152,11 @@ async function apiRequest(
         new Request(`https://sourcemarket.pages.dev${path}`, {
             method,
             headers,
-            body: body === null
+            body: requestBody === null
                 ? undefined
                 : isFormData
-                    ? body
-                    : JSON.stringify(body)
+                    ? requestBody
+                    : JSON.stringify(requestBody)
         }),
         apiEnv(env)
     );
@@ -179,8 +216,42 @@ async function testOriginProtection(env) {
     };
 }
 
-async function cleanup(db, emails) {
+async function cleanup(env, emails) {
+    const db = env.DB;
+
     for (const email of emails) {
+        const user = await db.prepare(
+            "SELECT id FROM users WHERE email = ? LIMIT 1"
+        ).bind(email).first();
+
+        if (user?.id) {
+            const receipts = await db.prepare(`
+                SELECT p.receipt_key
+                FROM payments p
+                INNER JOIN orders o ON o.id = p.order_id
+                WHERE o.user_id = ?
+                  AND p.receipt_key IS NOT NULL
+            `).bind(user.id).all();
+
+            for (const receipt of receipts.results || []) {
+                await deleteObject(env, receipt.receipt_key);
+            }
+
+            await db.prepare(`
+                DELETE FROM downloads WHERE user_id = ?
+            `).bind(user.id).run();
+
+            await db.prepare(`
+                DELETE FROM payments
+                WHERE order_id IN (
+                    SELECT id FROM orders WHERE user_id = ?
+                )
+            `).bind(user.id).run();
+
+            await db.prepare(
+                "DELETE FROM orders WHERE user_id = ?"
+            ).bind(user.id).run();
+        }
         const keyInput = new TextEncoder().encode(`${email}:unknown`);
         const digest = await crypto.subtle.digest("SHA-256", keyInput);
         const keyHash = Array.from(new Uint8Array(digest))
@@ -450,7 +521,7 @@ async function createAdminPasswordHash(password) {
     return `pbkdf2_sha256$100000$${encode(salt)}$${encode(derived)}`;
 }
 
-async function testAdminAuth(env, db, email) {
+async function testAdminAuth(env, db, email, otherEmail) {
     const password = "Test-Admin-Password-2026";
 
     await seedOtp(
@@ -472,6 +543,17 @@ async function testAdminAuth(env, db, email) {
     assert(userMatch, "ADMIN_TEST_USER_COOKIE_MISSING");
 
     const userCookie = `sm_session=${userMatch[1]}`;
+
+    await seedOtp(db, otherEmail, "112233", "2099-01-01T00:00:00.000Z");
+
+    const otherLogin = await verify(env, otherEmail, "112233");
+    const otherLoginData = await responseJson(otherLogin);
+    assert(otherLogin.status === 200 && otherLoginData.success, "PHASE5_OTHER_USER_LOGIN_FAILED");
+
+    const otherCookieHeader = otherLogin.headers.get("Set-Cookie") || "";
+    const otherMatch = otherCookieHeader.match(/sm_session=([a-f0-9]{64})/);
+    assert(otherMatch, "PHASE5_OTHER_USER_COOKIE_MISSING");
+    const otherCookie = `sm_session=${otherMatch[1]}`;
 
     const passwordHash = await createAdminPasswordHash(password);
 
@@ -549,6 +631,24 @@ async function testAdminAuth(env, db, email) {
     assert(adminCookieHeader.includes("SameSite=Lax"), "ADMIN_COOKIE_SAMESITE_MISSING");
 
     const adminCookie = `sm_admin_session=${adminMatch[1]}`;
+
+    const paymentSettingsResponse = await apiRequest(
+        adminEnv,
+        "/api/admin/payment-settings",
+        "PUT",
+        {
+            card_number: "6037991234567890",
+            card_holder: "SourceMarket Test",
+            instructions: "Test payment instructions",
+            enabled: true
+        },
+        adminCookie
+    );
+
+    assert(
+        paymentSettingsResponse.status === 200,
+        "PHASE5_TEST_PAYMENT_SETTINGS_SETUP_FAILED"
+    );
 
     const me = await apiRequest(
         adminEnv,
@@ -1093,6 +1193,295 @@ async function testAdminAuth(env, db, email) {
     );
     assert(secondPaymentAgain.status === 409, "REJECTED_ORDER_PAYMENT_RESUBMITTED");
 
+    // PHASE5_PAYMENT_TESTS
+
+    const makeReceiptForm = (tracking, lastFour, bytes, type, filename) => {
+        const form = new FormData();
+        form.append("tracking_code", tracking);
+        form.append("card_last_four", lastFour);
+        form.append("receipt", new Blob([bytes], { type }), filename);
+        return form;
+    };
+
+    const createPhase5Order = async () => {
+        const response = await apiRequest(
+            adminEnv, "/api/orders", "POST",
+            { product_id: orderProductId }, userCookie
+        );
+        const data = await responseJson(response);
+        assert([200, 201].includes(response.status), "PHASE5_ORDER_CREATE_FAILED");
+        assert(data.order_id, "PHASE5_ORDER_ID_MISSING");
+        return data.order_id;
+    };
+
+    const publicSettingsResponse = await apiRequest(
+        adminEnv, "/api/payment-settings", "GET"
+    );
+    const publicSettings = await responseJson(publicSettingsResponse);
+
+    assert(publicSettingsResponse.status === 200, "PHASE5_PUBLIC_SETTINGS_FAILED");
+    assert(publicSettings.enabled === true, "PHASE5_SETTINGS_NOT_ENABLED");
+    assert(
+        publicSettings.card_number === "6037991234567890",
+        "PHASE5_PUBLIC_CARD_MISSING"
+    );
+
+    const unauthorizedSettings = await apiRequest(
+        adminEnv,
+        "/api/admin/payment-settings",
+        "PUT",
+        {
+            card_number: "6037991234567890",
+            card_holder: "Unauthorized",
+            instructions: "",
+            enabled: true
+        },
+        userCookie
+    );
+    assert(unauthorizedSettings.status === 401, "PHASE5_USER_SETTINGS_UPDATE_ALLOWED");
+
+    const disabledOrderId = await createPhase5Order();
+
+    const disableSettings = await apiRequest(
+        adminEnv,
+        "/api/admin/payment-settings",
+        "PUT",
+        {
+            card_number: "6037991234567890",
+            card_holder: "SourceMarket Test",
+            instructions: "Test payment instructions",
+            enabled: false
+        },
+        adminCookie
+    );
+    assert(disableSettings.status === 200, "PHASE5_DISABLE_SETTINGS_FAILED");
+
+    const disabledPublicResponse = await apiRequest(
+        adminEnv, "/api/payment-settings", "GET"
+    );
+    const disabledPublic = await responseJson(disabledPublicResponse);
+
+    assert(
+        disabledPublicResponse.status === 200 &&
+        disabledPublic.enabled === false &&
+        !disabledPublic.card_number,
+        "PHASE5_DISABLED_CARD_EXPOSED"
+    );
+
+    const png = new Uint8Array([
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x00
+    ]);
+
+    const disabledPayment = await apiRequest(
+        adminEnv,
+        `/api/orders/${disabledOrderId}/payment`,
+        "POST",
+        makeReceiptForm("PHASE5-DISABLED-001", "1234", png, "image/png", "disabled.png"),
+        userCookie
+    );
+    assert(disabledPayment.status === 503, "PHASE5_DISABLED_PAYMENT_ACCEPTED");
+
+    const enableSettings = await apiRequest(
+        adminEnv,
+        "/api/admin/payment-settings",
+        "PUT",
+        {
+            card_number: "6037991234567890",
+            card_holder: "SourceMarket Test",
+            instructions: "Test payment instructions",
+            enabled: true
+        },
+        adminCookie
+    );
+    assert(enableSettings.status === 200, "PHASE5_ENABLE_SETTINGS_FAILED");
+
+    const expiredOrderId = await createPhase5Order();
+
+    await db.prepare(`
+        UPDATE orders
+        SET expires_at = datetime('now', '-1 minute')
+        WHERE id = ? AND status = 'pending_payment'
+    `).bind(expiredOrderId).run();
+
+    const expiredPayment = await apiRequest(
+        adminEnv,
+        `/api/orders/${expiredOrderId}/payment`,
+        "POST",
+        makeReceiptForm("PHASE5-EXPIRED-001", "1234", png, "image/png", "expired.png"),
+        userCookie
+    );
+    assert(expiredPayment.status === 409, "PHASE5_EXPIRED_PAYMENT_ACCEPTED");
+
+    const expiredRecord = await db.prepare(
+        "SELECT status, cancelled_at FROM orders WHERE id = ?"
+    ).bind(expiredOrderId).first();
+
+    assert(
+        expiredRecord?.status === "cancelled" && expiredRecord.cancelled_at,
+        "PHASE5_EXPIRATION_FAILED"
+    );
+
+    const invalidOrderId = await createPhase5Order();
+
+    const invalidReceipt = await apiRequest(
+        adminEnv,
+        `/api/orders/${invalidOrderId}/payment`,
+        "POST",
+        makeReceiptForm(
+            "PHASE5-INVALID-001",
+            "1234",
+            new Uint8Array([0, 1, 2, 3]),
+            "image/png",
+            "invalid.png"
+        ),
+        userCookie
+    );
+    assert(invalidReceipt.status === 415, "PHASE5_INVALID_RECEIPT_ACCEPTED");
+
+    const oversizedOrderId = await createPhase5Order();
+    const oversizedBytes = new Uint8Array(5 * 1024 * 1024 + 1);
+    oversizedBytes.set(png);
+
+    const oversizedReceipt = await apiRequest(
+        adminEnv,
+        `/api/orders/${oversizedOrderId}/payment`,
+        "POST",
+        makeReceiptForm(
+            "PHASE5-OVERSIZE-001",
+            "1234",
+            oversizedBytes,
+            "image/png",
+            "oversized.png"
+        ),
+        userCookie
+    );
+    assert(oversizedReceipt.status === 413, "PHASE5_OVERSIZED_RECEIPT_ACCEPTED");
+
+    const receiptOrderId = await createPhase5Order();
+
+    const receiptSubmission = await apiRequest(
+        adminEnv,
+        `/api/orders/${receiptOrderId}/payment`,
+        "POST",
+        makeReceiptForm(
+            "PHASE5-RECEIPT-001",
+            "4321",
+            png,
+            "image/png",
+            "phase5-receipt.png"
+        ),
+        userCookie
+    );
+
+    const receiptSubmissionData = await responseJson(receiptSubmission);
+    assert(receiptSubmission.status === 201, "PHASE5_RECEIPT_SUBMISSION_FAILED");
+    assert(
+        receiptSubmissionData.status === "pending_review",
+        "PHASE5_RECEIPT_STATUS_INVALID"
+    );
+
+    const receiptRecord = await db.prepare(`
+        SELECT p.amount, p.receipt_key, p.receipt_file_name,
+               p.receipt_content_type, p.receipt_file_size,
+               o.amount AS order_amount
+        FROM payments p
+        INNER JOIN orders o ON o.id = p.order_id
+        WHERE p.order_id = ?
+        LIMIT 1
+    `).bind(receiptOrderId).first();
+
+    assert(receiptRecord?.receipt_key, "PHASE5_RECEIPT_KEY_MISSING");
+    assert(
+        receiptRecord.amount === receiptRecord.order_amount,
+        "PHASE5_AMOUNT_NOT_FROM_DATABASE"
+    );
+    assert(
+        receiptRecord.receipt_file_name === "phase5-receipt.png",
+        "PHASE5_RECEIPT_FILENAME_INVALID"
+    );
+    assert(
+        receiptRecord.receipt_content_type === "image/png",
+        "PHASE5_RECEIPT_TYPE_INVALID"
+    );
+    assert(
+        receiptRecord.receipt_file_size === png.byteLength,
+        "PHASE5_RECEIPT_SIZE_INVALID"
+    );
+
+    const ownerReceipt = await apiRequest(
+        adminEnv,
+        `/api/orders/${receiptOrderId}/receipt`,
+        "GET",
+        null,
+        userCookie
+    );
+    assert(ownerReceipt.status === 200, "PHASE5_OWNER_RECEIPT_ACCESS_FAILED");
+
+    const ownerBytes = new Uint8Array(await ownerReceipt.arrayBuffer());
+    assert(
+        ownerBytes.length === png.length &&
+        ownerBytes.every((value, index) => value === png[index]),
+        "PHASE5_OWNER_RECEIPT_CONTENT_INVALID"
+    );
+
+    const adminReceipt = await apiRequest(
+        adminEnv,
+        `/api/admin/orders/${receiptOrderId}/receipt`,
+        "GET",
+        null,
+        adminCookie
+    );
+    assert(adminReceipt.status === 200, "PHASE5_ADMIN_RECEIPT_ACCESS_FAILED");
+
+    const otherReceipt = await apiRequest(
+        adminEnv,
+        `/api/orders/${receiptOrderId}/receipt`,
+        "GET",
+        null,
+        otherCookie
+    );
+    assert(otherReceipt.status === 404, "PHASE5_OTHER_USER_RECEIPT_ACCESS_ALLOWED");
+
+    const anonymousReceipt = await apiRequest(
+        adminEnv,
+        `/api/orders/${receiptOrderId}/receipt`,
+        "GET"
+    );
+    assert(
+        anonymousReceipt.status === 401,
+        "PHASE5_ANONYMOUS_RECEIPT_ACCESS_ALLOWED"
+    );
+
+    const adminDetails = await apiRequest(
+        adminEnv,
+        `/api/admin/orders/${receiptOrderId}`,
+        "GET",
+        null,
+        adminCookie
+    );
+    const adminDetailsText = await adminDetails.text();
+
+    assert(adminDetails.status === 200, "PHASE5_ADMIN_DETAILS_FAILED");
+    assert(
+        !adminDetailsText.includes(receiptRecord.receipt_key),
+        "PHASE5_ADMIN_RECEIPT_KEY_LEAKED"
+    );
+
+    const userOrders = await apiRequest(
+        adminEnv, "/api/orders", "GET", null, userCookie
+    );
+    const userOrdersText = await userOrders.text();
+
+    assert(userOrders.status === 200, "PHASE5_USER_ORDERS_FAILED");
+    assert(
+        !userOrdersText.includes(receiptRecord.receipt_key),
+        "PHASE5_USER_RECEIPT_KEY_LEAKED"
+    );
+
+    // END PHASE5_PAYMENT_TESTS
+
+
 
     // PHASE4_STORAGE_TESTS
 
@@ -1270,15 +1659,34 @@ async function testAdminAuth(env, db, email) {
     // END PHASE4_STORAGE_TESTS
 
 
-    // Cleanup Phase 3 test records.
-    await db.prepare("DELETE FROM downloads WHERE order_id IN (?, ?)")
-        .bind(orderRecord.id, secondOrder.id).run();
+    // Cleanup all Phase 3, Phase 4 and Phase 5 test orders.
+    const testReceipts = await db.prepare(`
+        SELECT p.receipt_key
+        FROM payments p
+        INNER JOIN orders o ON o.id = p.order_id
+        WHERE o.product_id = ?
+          AND p.receipt_key IS NOT NULL
+    `).bind(orderProductId).all();
 
-    await db.prepare("DELETE FROM payments WHERE order_id IN (?, ?)")
-        .bind(orderRecord.id, secondOrder.id).run();
+    for (const receipt of testReceipts.results || []) {
+        await deleteObject(env, receipt.receipt_key);
+    }
 
-    await db.prepare("DELETE FROM orders WHERE id IN (?, ?)")
-        .bind(orderRecord.id, secondOrder.id).run();
+    await db.prepare(`
+        DELETE FROM downloads
+        WHERE product_id = ?
+    `).bind(orderProductId).run();
+
+    await db.prepare(`
+        DELETE FROM payments
+        WHERE order_id IN (
+            SELECT id FROM orders WHERE product_id = ?
+        )
+    `).bind(orderProductId).run();
+
+    await db.prepare(`
+        DELETE FROM orders WHERE product_id = ?
+    `).bind(orderProductId).run();
 
     const deleteOrderProduct = await apiRequest(
         adminEnv,
@@ -1380,13 +1788,37 @@ async function testAdminAuth(env, db, email) {
             "phase4_paid_download",
             "phase4_download_count",
             "phase4_admin_download_report",
-            "phase4_file_delete"
+            "phase4_file_delete",
+            "phase5_payment_settings",
+            "phase5_payment_disabled",
+            "phase5_order_expiration",
+            "phase5_receipt_validation",
+            "phase5_receipt_upload",
+            "phase5_owner_admin_receipt_access",
+            "phase5_other_user_receipt_denied",
+            "phase5_receipt_key_not_exposed"
         ]
     };
 }
 
 
 export default {
+    async scheduled(controller, env, ctx) {
+        if (!env.DB) {
+            throw new Error("TEST_DATABASE_NOT_CONFIGURED");
+        }
+
+        await env.DB.prepare(`
+            UPDATE orders
+            SET status = 'cancelled',
+                cancelled_at = CURRENT_TIMESTAMP,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE status = 'pending_payment'
+              AND expires_at IS NOT NULL
+              AND datetime(expires_at) <= CURRENT_TIMESTAMP
+        `).run();
+    },
+
     async fetch(request, env) {
         if (request.method !== "POST") {
             return json({ error: "METHOD_NOT_ALLOWED" }, 405);
@@ -1416,7 +1848,8 @@ export default {
             expired: `expired-${suffix}@test.invalid`,
             suspended: `suspended-${suffix}@test.invalid`,
             concurrent: `concurrent-${suffix}@test.invalid`,
-            admin: `admin-${suffix}@test.invalid`
+            admin: `admin-${suffix}@test.invalid`,
+            other: `other-${suffix}@test.invalid`
         };
 
         const testEmails = Object.values(emails);
@@ -1424,20 +1857,37 @@ export default {
         let result;
         let status = 200;
         let cleanupPassed = false;
+        let paymentSettingsSnapshot = null;
+        let paymentSettingsSnapshotTaken = false;
 
         try {
             const schema = await env.DB.prepare(`
                 SELECT name
                 FROM sqlite_master
                 WHERE type = 'table'
-                AND name IN ('email_otps', 'user_sessions', 'users', 'admin_sessions', 'admin_login_limits')
+                AND name IN ('email_otps', 'user_sessions', 'users', 'admin_sessions', 'admin_login_limits', 'payment_settings')
             `).all();
 
             const tables = (schema.results || []).map(row => row.name);
-            const required = ["email_otps", "user_sessions", "users", "admin_sessions", "admin_login_limits"];
+            const required = [
+                "email_otps",
+                "user_sessions",
+                "users",
+                "admin_sessions",
+                "admin_login_limits",
+                "payment_settings"
+            ];
             const missing = required.filter(name => !tables.includes(name));
 
             assert(missing.length === 0, "MIGRATIONS_INCOMPLETE");
+
+            paymentSettingsSnapshot = await env.DB.prepare(`
+                SELECT card_number, card_holder, instructions, enabled, updated_at
+                FROM payment_settings
+                WHERE id = 1
+            `).first();
+
+            paymentSettingsSnapshotTaken = true;
 
             const cooldown = await runConcurrentTest(
                 env.DB,
@@ -1508,7 +1958,8 @@ export default {
             const admin = await testAdminAuth(
                 authEnv,
                 env.DB,
-                emails.admin
+                emails.admin,
+                emails.other
             );
 
             result = {
@@ -1541,7 +1992,41 @@ export default {
             };
         } finally {
             try {
-                cleanupPassed = await cleanup(env.DB, testEmails);
+                if (paymentSettingsSnapshotTaken) {
+                    if (paymentSettingsSnapshot) {
+                        await env.DB.prepare(`
+                            INSERT INTO payment_settings (
+                                id, card_number, card_holder,
+                                instructions, enabled, updated_at
+                            )
+                            VALUES (1, ?, ?, ?, ?, ?)
+                            ON CONFLICT(id) DO UPDATE SET
+                                card_number = excluded.card_number,
+                                card_holder = excluded.card_holder,
+                                instructions = excluded.instructions,
+                                enabled = excluded.enabled,
+                                updated_at = excluded.updated_at
+                        `).bind(
+                            paymentSettingsSnapshot.card_number,
+                            paymentSettingsSnapshot.card_holder,
+                            paymentSettingsSnapshot.instructions,
+                            paymentSettingsSnapshot.enabled,
+                            paymentSettingsSnapshot.updated_at
+                        ).run();
+                    } else {
+                        await env.DB.prepare(
+                            "DELETE FROM payment_settings WHERE id = 1"
+                        ).run();
+                    }
+                }
+            } catch (error) {
+                cleanupPassed = false;
+                var settingsRestoreError = String(error?.message || error);
+            }
+
+            try {
+                const dataCleanupPassed = await cleanup(env, testEmails);
+                cleanupPassed = !settingsRestoreError && dataCleanupPassed;
             } catch (error) {
                 cleanupPassed = false;
                 var cleanupError = String(error?.message || error);
@@ -1553,7 +2038,7 @@ export default {
                 success: false,
                 error: "TEST_DATA_CLEANUP_FAILED",
                 test_error: result?.error || null,
-                cleanup_error: cleanupError || "CLEANUP_ASSERTION_FAILED",
+                cleanup_error: cleanupError || settingsRestoreError || "CLEANUP_ASSERTION_FAILED",
                 tests: result?.tests || null
             }, 500);
         }

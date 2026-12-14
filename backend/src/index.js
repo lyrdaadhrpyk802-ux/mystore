@@ -1492,6 +1492,64 @@ async function deleteAdminProduct(request, env, origin, id) {
 // PHASE 3 - ORDERS AND PAYMENTS
 // ============================================
 
+
+async function readJsonBodyLimited(request, maxBytes) {
+    const lengthHeader = request.headers.get("Content-Length");
+
+    if (lengthHeader !== null) {
+        const length = Number(lengthHeader);
+
+        if (!Number.isSafeInteger(length) || length < 0 || length > maxBytes) {
+            return { error: "REQUEST_TOO_LARGE", status: 413 };
+        }
+    }
+
+    if (!request.body) {
+        return { error: "INVALID_JSON", status: 400 };
+    }
+
+    const reader = request.body.getReader();
+    const chunks = [];
+    let total = 0;
+
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            total += value.byteLength;
+
+            if (total > maxBytes) {
+                await reader.cancel();
+                return { error: "REQUEST_TOO_LARGE", status: 413 };
+            }
+
+            chunks.push(value);
+        }
+
+        const bytes = new Uint8Array(total);
+        let offset = 0;
+
+        for (const chunk of chunks) {
+            bytes.set(chunk, offset);
+            offset += chunk.byteLength;
+        }
+
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        const body = JSON.parse(text);
+
+        if (!body || typeof body !== "object" || Array.isArray(body)) {
+            return { error: "INVALID_JSON", status: 400 };
+        }
+
+        return { body };
+    } catch {
+        return { error: "INVALID_JSON", status: 400 };
+    } finally {
+        reader.releaseLock();
+    }
+}
+
 async function readOrderBody(request) {
     if (!/^application\/json(?:\s*;|\s*$)/i.test(
         request.headers.get("Content-Type") || ""
@@ -1499,20 +1557,21 @@ async function readOrderBody(request) {
         return { error: "UNSUPPORTED_CONTENT_TYPE", status: 415 };
     }
 
-    const length = Number(request.headers.get("Content-Length") || 0);
-    if (!Number.isFinite(length) || length > 4096) {
-        return { error: "REQUEST_TOO_LARGE", status: 413 };
-    }
+    return await readJsonBodyLimited(request, 4096);
+}
 
-    try {
-        const body = await request.json();
-        if (!body || typeof body !== "object" || Array.isArray(body)) {
-            return { error: "INVALID_REQUEST_BODY", status: 400 };
-        }
-        return { body };
-    } catch {
-        return { error: "INVALID_REQUEST_BODY", status: 400 };
-    }
+async function expirePendingOrders(db) {
+    const result = await db.prepare(`
+        UPDATE orders
+        SET status = 'cancelled',
+            cancelled_at = CURRENT_TIMESTAMP,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE status = 'pending_payment'
+          AND expires_at IS NOT NULL
+          AND datetime(expires_at) <= CURRENT_TIMESTAMP
+    `).run();
+
+    return Number(result.meta?.changes || 0);
 }
 
 async function createOrder(request, env, origin) {
@@ -1554,8 +1613,12 @@ async function createOrder(request, env, origin) {
         env.DB.prepare(`
             INSERT INTO orders (
                 id, user_id, product_id, product_title,
-                amount, currency, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                amount, currency, status, expires_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?,
+                CASE WHEN ? = 1 THEN NULL
+                     ELSE datetime('now', '+24 hours')
+                END
+            )
         `).bind(
             orderId,
             user.user_id,
@@ -1563,7 +1626,8 @@ async function createOrder(request, env, origin) {
             product.title,
             Number(product.price_amount),
             product.currency,
-            status
+            status,
+            isFree ? 1 : 0
         )
     ];
 
@@ -1577,12 +1641,20 @@ async function createOrder(request, env, origin) {
 
     await env.DB.batch(statements);
 
+    const createdOrder = await env.DB.prepare(`
+        SELECT expires_at
+        FROM orders
+        WHERE id = ?
+        LIMIT 1
+    `).bind(orderId).first();
+
     return json({
         success: true,
         order_id: orderId,
         status,
         amount: Number(product.price_amount),
-        currency: product.currency
+        currency: product.currency,
+        expires_at: createdOrder?.expires_at ?? null
     }, 201, origin);
 }
 
@@ -1599,7 +1671,7 @@ async function getUserOrders(request, env, origin) {
     const result = await env.DB.prepare(`
         SELECT
             o.id, o.product_id, o.product_title, o.amount,
-            o.currency, o.status, o.created_at, o.updated_at,
+            o.currency, o.status, o.created_at, o.updated_at, o.expires_at,
             p.status AS payment_status,
             p.tracking_code, p.card_last_four, p.paid_at,
             d.download_count, d.last_download_at
@@ -1617,103 +1689,364 @@ async function getUserOrders(request, env, origin) {
     }, 200, origin);
 }
 
-async function submitOrderPayment(request, env, origin, orderId) {
-    if (!env.DB) {
-        return json({ success: false, error: "SERVICE_NOT_CONFIGURED" }, 503, origin);
+
+async function readPaymentForm(request) {
+    const contentType = request.headers.get("Content-Type") || "";
+
+    if (!/^multipart\/form-data\s*;/i.test(contentType)) {
+        return { error: "UNSUPPORTED_CONTENT_TYPE", status: 415 };
     }
 
-    const user = await getSession(request, env);
-    if (!user) {
-        return json({ success: false, error: "UNAUTHENTICATED" }, 401, origin);
+    const maxRequestSize = 5 * 1024 * 1024 + 65536;
+    const lengthHeader = request.headers.get("Content-Length");
+
+    if (lengthHeader !== null) {
+        const length = Number(lengthHeader);
+
+        if (
+            !Number.isSafeInteger(length) ||
+            length < 1 ||
+            length > maxRequestSize
+        ) {
+            return { error: "REQUEST_TOO_LARGE", status: 413 };
+        }
     }
 
-    const parsed = await readOrderBody(request);
-    if (parsed.error) {
-        return json({ success: false, error: parsed.error }, parsed.status, origin);
+    if (!request.body) {
+        return { error: "INVALID_MULTIPART", status: 400 };
     }
 
-    const trackingCode = parsed.body.tracking_code;
-    const cardLastFour = parsed.body.card_last_four;
-    const paidAt = parsed.body.paid_at ?? null;
+    let form;
+
+    try {
+        const reader = request.body.getReader();
+        const chunks = [];
+        let totalSize = 0;
+
+        while (true) {
+            const { done, value } = await reader.read();
+
+            if (done) break;
+
+            totalSize += value.byteLength;
+
+            if (totalSize > maxRequestSize) {
+                await reader.cancel();
+                return { error: "REQUEST_TOO_LARGE", status: 413 };
+            }
+
+            chunks.push(value);
+        }
+
+        if (totalSize < 1) {
+            return { error: "INVALID_MULTIPART", status: 400 };
+        }
+
+        const bodyBytes = new Uint8Array(totalSize);
+        let offset = 0;
+
+        for (const chunk of chunks) {
+            bodyBytes.set(chunk, offset);
+            offset += chunk.byteLength;
+        }
+
+        const headers = new Headers(request.headers);
+        headers.delete("Content-Length");
+
+        const boundedRequest = new Request(request.url, {
+            method: "POST",
+            headers,
+            body: bodyBytes
+        });
+
+        form = await boundedRequest.formData();
+    } catch {
+        return { error: "INVALID_MULTIPART", status: 400 };
+    }
+
+    const trackingValues = form.getAll("tracking_code");
+    const cardValues = form.getAll("card_last_four");
+    const paidValues = form.getAll("paid_at");
+    const receiptValues = form.getAll("receipt");
+
+    if (
+        trackingValues.length !== 1 ||
+        cardValues.length !== 1 ||
+        paidValues.length > 1 ||
+        receiptValues.length !== 1
+    ) {
+        return { error: "INVALID_PAYMENT_FIELDS", status: 400 };
+    }
+
+    const trackingCode = trackingValues[0];
+    const cardLastFour = cardValues[0];
+    const paidAt = paidValues.length ? paidValues[0] : null;
+    const file = receiptValues[0];
 
     if (
         typeof trackingCode !== "string" ||
         trackingCode.trim().length < 3 ||
         trackingCode.trim().length > 64
     ) {
-        return json({ success: false, error: "INVALID_TRACKING_CODE" }, 400, origin);
+        return { error: "INVALID_TRACKING_CODE", status: 400 };
     }
 
     if (
         typeof cardLastFour !== "string" ||
         !/^\d{4}$/.test(cardLastFour)
     ) {
-        return json({ success: false, error: "INVALID_CARD_LAST_FOUR" }, 400, origin);
+        return { error: "INVALID_CARD_LAST_FOUR", status: 400 };
     }
 
     if (
         paidAt !== null &&
-        (typeof paidAt !== "string" || !Number.isFinite(Date.parse(paidAt)))
+        (
+            typeof paidAt !== "string" ||
+            !Number.isFinite(Date.parse(paidAt))
+        )
     ) {
-        return json({ success: false, error: "INVALID_PAID_AT" }, 400, origin);
+        return { error: "INVALID_PAID_AT", status: 400 };
+    }
+
+    if (
+        !file ||
+        typeof file.arrayBuffer !== "function" ||
+        typeof file.size !== "number" ||
+        file.size < 1
+    ) {
+        return { error: "RECEIPT_REQUIRED", status: 400 };
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+        return { error: "RECEIPT_TOO_LARGE", status: 413 };
+    }
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+
+    if (bytes.byteLength !== file.size) {
+        return { error: "INVALID_RECEIPT", status: 400 };
+    }
+
+    const starts = (...values) =>
+        values.every((value, index) => bytes[index] === value);
+
+    let detectedType = null;
+
+    if (
+        starts(0xFF, 0xD8, 0xFF)
+    ) {
+        detectedType = "image/jpeg";
+    } else if (
+        starts(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+    ) {
+        detectedType = "image/png";
+    } else if (
+        bytes.length >= 12 &&
+        String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
+        String.fromCharCode(...bytes.slice(8, 12)) === "WEBP"
+    ) {
+        detectedType = "image/webp";
+    } else if (
+        bytes.length >= 5 &&
+        String.fromCharCode(...bytes.slice(0, 5)) === "%PDF-"
+    ) {
+        detectedType = "application/pdf";
+    }
+
+    if (!detectedType) {
+        return { error: "INVALID_RECEIPT_TYPE", status: 415 };
+    }
+
+    const suppliedType = String(file.type || "")
+        .split(";")[0]
+        .trim()
+        .toLowerCase();
+
+    if (suppliedType && suppliedType !== detectedType) {
+        return { error: "RECEIPT_TYPE_MISMATCH", status: 400 };
+    }
+
+    const fileName = String(file.name || "receipt")
+        .replace(/[\\\/\r\n"]/g, "_")
+        .slice(0, 120) || "receipt";
+
+    return {
+        body: {
+            trackingCode: trackingCode.trim(),
+            cardLastFour,
+            paidAt,
+            bytes,
+            contentType: detectedType,
+            fileName
+        }
+    };
+}
+
+async function submitOrderPayment(request, env, origin, orderId) {
+    if (!env.DB) {
+        return json({ success: false, error: "SERVICE_NOT_CONFIGURED" }, 503, origin);
+    }
+
+    const user = await getSession(request, env);
+
+    if (!user) {
+        return json({ success: false, error: "UNAUTHENTICATED" }, 401, origin);
+    }
+
+    await expirePendingOrders(env.DB);
+
+    const parsed = await readPaymentForm(request);
+
+    if (parsed.error) {
+        return json(
+            { success: false, error: parsed.error },
+            parsed.status,
+            origin
+        );
+    }
+
+    const payment = parsed.body;
+
+    const settings = await env.DB.prepare(
+        "SELECT enabled FROM payment_settings WHERE id = 1"
+    ).first();
+
+    if (!settings || Number(settings.enabled) !== 1) {
+        return json(
+            { success: false, error: "PAYMENT_METHOD_UNAVAILABLE" },
+            503,
+            origin
+        );
+    }
+
+    const order = await env.DB.prepare(`
+        SELECT id, amount, currency
+        FROM orders
+        WHERE id = ?
+          AND user_id = ?
+          AND status = 'pending_payment'
+          AND expires_at IS NOT NULL
+          AND datetime(expires_at) > CURRENT_TIMESTAMP
+        LIMIT 1
+    `).bind(orderId, user.user_id).first();
+
+    if (!order) {
+        return json(
+            { success: false, error: "ORDER_NOT_PAYABLE" },
+            409,
+            origin
+        );
     }
 
     const paymentId = randomId();
+    const objectKey = `receipts/${orderId}/${paymentId}`;
+    let uploaded = false;
 
-    const results = await env.DB.batch([
-        env.DB.prepare(`
-            UPDATE orders
-            SET status = 'pending_review',
-                updated_at = CURRENT_TIMESTAMP
-            WHERE id = ?
-              AND user_id = ?
-              AND status = 'pending_payment'
-              AND NOT EXISTS (
-                  SELECT 1 FROM payments WHERE order_id = ?
-              )
-        `).bind(orderId, user.user_id, orderId),
+    try {
+        await putObject(
+            env,
+            objectKey,
+            payment.bytes,
+            payment.contentType
+        );
 
-        env.DB.prepare(`
-            INSERT INTO payments (
-                id, order_id, tracking_code,
-                card_last_four, paid_at, status
-            )
-            SELECT ?, ?, ?, ?, ?, 'pending'
-            WHERE EXISTS (
-                SELECT 1 FROM orders
-                WHERE id = ? AND user_id = ? AND status = 'pending_review'
-            )
-            AND NOT EXISTS (
-                SELECT 1 FROM payments WHERE order_id = ?
-            )
-        `).bind(
-            paymentId,
-            orderId,
-            trackingCode.trim(),
-            cardLastFour,
-            paidAt,
-            orderId,
-            user.user_id,
-            orderId
-        )
-    ]);
+        uploaded = true;
 
-    if (
-        Number(results?.[0]?.meta?.changes || 0) !== 1 ||
-        Number(results?.[1]?.meta?.changes || 0) !== 1
-    ) {
+        const results = await env.DB.batch([
+            env.DB.prepare(`
+                UPDATE orders
+                SET status = 'pending_review',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                  AND user_id = ?
+                  AND status = 'pending_payment'
+                  AND expires_at IS NOT NULL
+                  AND datetime(expires_at) > CURRENT_TIMESTAMP
+                  AND NOT EXISTS (
+                      SELECT 1 FROM payments WHERE order_id = ?
+                  )
+            `).bind(orderId, user.user_id, orderId),
+
+            env.DB.prepare(`
+                INSERT INTO payments (
+                    id, order_id, tracking_code,
+                    card_last_four, paid_at, status,
+                    amount, receipt_key, receipt_file_name,
+                    receipt_content_type, receipt_file_size
+                )
+                SELECT ?, ?, ?, ?, ?, 'pending',
+                       ?, ?, ?, ?, ?
+                WHERE EXISTS (
+                    SELECT 1 FROM orders
+                    WHERE id = ?
+                      AND user_id = ?
+                      AND status = 'pending_review'
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM payments WHERE order_id = ?
+                )
+            `).bind(
+                paymentId,
+                orderId,
+                payment.trackingCode,
+                payment.cardLastFour,
+                payment.paidAt,
+                Number(order.amount),
+                objectKey,
+                payment.fileName,
+                payment.contentType,
+                payment.bytes.byteLength,
+                orderId,
+                user.user_id,
+                orderId
+            )
+        ]);
+
+        if (
+            Number(results?.[0]?.meta?.changes || 0) !== 1 ||
+            Number(results?.[1]?.meta?.changes || 0) !== 1
+        ) {
+            try {
+                await deleteObject(env, objectKey);
+                uploaded = false;
+            } catch (cleanupError) {
+                console.error(
+                    "PAYMENT_RECEIPT_CLEANUP_FAILED",
+                    cleanupError?.message || "UNKNOWN_ERROR"
+                );
+                throw new Error("PAYMENT_RECEIPT_CLEANUP_FAILED");
+            }
+
+            return json(
+                { success: false, error: "ORDER_NOT_PAYABLE" },
+                409,
+                origin
+            );
+        }
+
         return json({
-            success: false,
-            error: "ORDER_NOT_PAYABLE"
-        }, 409, origin);
-    }
+            success: true,
+            message: "PAYMENT_SUBMITTED",
+            payment_id: paymentId,
+            status: "pending_review"
+        }, 201, origin);
 
-    return json({
-        success: true,
-        message: "PAYMENT_SUBMITTED",
-        payment_id: paymentId,
-        status: "pending_review"
-    }, 201, origin);
+    } catch (error) {
+        if (uploaded) {
+            try {
+                await deleteObject(env, objectKey);
+                uploaded = false;
+            } catch (cleanupError) {
+                console.error(
+                    "PAYMENT_RECEIPT_CLEANUP_FAILED",
+                    cleanupError?.message || "UNKNOWN_ERROR"
+                );
+                throw new Error("PAYMENT_RECEIPT_CLEANUP_FAILED");
+            }
+        }
+
+        throw error;
+    }
 }
 
 async function getAdminOrders(request, env, origin) {
@@ -1774,6 +2107,8 @@ async function getAdminOrderDetails(request, env, origin, orderId) {
             p.card_last_four, p.paid_at,
             p.status AS payment_status,
             p.admin_note, p.reviewed_at,
+            p.receipt_file_name, p.receipt_content_type,
+            p.receipt_file_size,
             d.download_count, d.last_download_at
         FROM orders o
         INNER JOIN users u ON u.id = o.user_id
@@ -1866,6 +2201,288 @@ async function reviewAdminOrder(request, env, origin, orderId, decision) {
     }, 200, origin);
 }
 
+
+
+async function getPublicPaymentSettings(request, env, origin) {
+    if (!env.DB) {
+        return json({
+            success: false,
+            error: "DATABASE_NOT_CONFIGURED"
+        }, 503, origin);
+    }
+
+    const settings = await env.DB.prepare(`
+        SELECT card_number, card_holder, instructions, enabled
+        FROM payment_settings
+        WHERE id = 1
+    `).first();
+
+    if (!settings) {
+        return json({
+            success: true,
+            settings: {
+                enabled: false,
+                card_number: null,
+                card_holder: null,
+                instructions: ""
+            }
+        }, 200, origin);
+    }
+
+    return json({
+        success: true,
+        settings: {
+            enabled: Boolean(settings.enabled),
+            card_number: settings.enabled ? settings.card_number : null,
+            card_holder: settings.enabled ? settings.card_holder : null,
+            instructions: settings.enabled ? settings.instructions : ""
+        }
+    }, 200, origin);
+}
+
+async function getAdminPaymentSettings(request, env, origin) {
+    const auth = await requireAdmin(request, env, origin);
+    if (auth.response) return auth.response;
+
+    const settings = await env.DB.prepare(`
+        SELECT card_number, card_holder, instructions, enabled, updated_at
+        FROM payment_settings
+        WHERE id = 1
+    `).first();
+
+    return json({
+        success: true,
+        settings: settings ? {
+            card_number: settings.card_number,
+            card_holder: settings.card_holder,
+            instructions: settings.instructions,
+            enabled: Boolean(settings.enabled),
+            updated_at: settings.updated_at
+        } : null
+    }, 200, origin);
+}
+
+async function updateAdminPaymentSettings(request, env, origin) {
+    const auth = await requireAdmin(request, env, origin);
+    if (auth.response) return auth.response;
+
+    const contentType = request.headers.get("content-type") || "";
+
+    if (!contentType.toLowerCase().includes("application/json")) {
+        return json({
+            success: false,
+            error: "INVALID_CONTENT_TYPE"
+        }, 415, origin);
+    }
+
+    const parsed = await readJsonBodyLimited(request, 8192);
+
+    if (parsed.error) {
+        return json({
+            success: false,
+            error: parsed.error
+        }, parsed.status, origin);
+    }
+
+    const body = parsed.body;
+
+    if (
+        !body ||
+        typeof body !== "object" ||
+        Array.isArray(body)
+    ) {
+        return json({
+            success: false,
+            error: "INVALID_SETTINGS"
+        }, 400, origin);
+    }
+
+    const allowedKeys = [
+        "card_number",
+        "card_holder",
+        "instructions",
+        "enabled"
+    ];
+
+    if (Object.keys(body).some(key => !allowedKeys.includes(key))) {
+        return json({
+            success: false,
+            error: "UNKNOWN_SETTINGS_FIELD"
+        }, 400, origin);
+    }
+
+    if (
+        typeof body.card_number !== "string" ||
+        typeof body.card_holder !== "string" ||
+        typeof body.instructions !== "string" ||
+        typeof body.enabled !== "boolean"
+    ) {
+        return json({
+            success: false,
+            error: "INVALID_SETTINGS"
+        }, 400, origin);
+    }
+
+    const cardNumber = body.card_number.replace(/[\s-]/g, "");
+
+    if (!/^\d{16}$/.test(cardNumber)) {
+        return json({
+            success: false,
+            error: "INVALID_CARD_NUMBER"
+        }, 400, origin);
+    }
+
+    const cardHolder = body.card_holder.trim();
+    const instructions = body.instructions.trim();
+
+    if (
+        cardHolder.length < 2 ||
+        cardHolder.length > 100
+    ) {
+        return json({
+            success: false,
+            error: "INVALID_CARD_HOLDER"
+        }, 400, origin);
+    }
+
+    if (instructions.length > 2000) {
+        return json({
+            success: false,
+            error: "INSTRUCTIONS_TOO_LONG"
+        }, 400, origin);
+    }
+
+    await env.DB.prepare(`
+        INSERT INTO payment_settings (
+            id,
+            card_number,
+            card_holder,
+            instructions,
+            enabled,
+            updated_at
+        )
+        VALUES (1, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(id) DO UPDATE SET
+            card_number = excluded.card_number,
+            card_holder = excluded.card_holder,
+            instructions = excluded.instructions,
+            enabled = excluded.enabled,
+            updated_at = CURRENT_TIMESTAMP
+    `).bind(
+        cardNumber,
+        cardHolder,
+        instructions,
+        body.enabled ? 1 : 0
+    ).run();
+
+    return json({
+        success: true,
+        settings: {
+            card_number: cardNumber,
+            card_holder: cardHolder,
+            instructions,
+            enabled: body.enabled
+        }
+    }, 200, origin);
+}
+
+
+async function getOrderReceipt(request, env, origin, orderId, isAdmin = false) {
+    if (isAdmin) {
+        const auth = await requireAdmin(request, env, origin);
+        if (auth.response) return auth.response;
+    } else {
+        const session = await getSession(request, env);
+
+        if (!session) {
+            return json({
+                success: false,
+                error: "UNAUTHENTICATED"
+            }, 401, origin);
+        }
+
+        var userId = session.user_id;
+    }
+
+    let query = `
+        SELECT
+            o.id,
+            o.user_id,
+            p.receipt_key,
+            p.receipt_file_name,
+            p.receipt_content_type,
+            p.receipt_file_size
+        FROM orders o
+        INNER JOIN payments p ON p.order_id = o.id
+        WHERE o.id = ?
+          AND p.receipt_key IS NOT NULL
+    `;
+
+    const bindings = [orderId];
+
+    if (!isAdmin) {
+        query += " AND o.user_id = ?";
+        bindings.push(userId);
+    }
+
+    query += " ORDER BY p.created_at DESC LIMIT 1";
+
+    const receipt = await env.DB.prepare(query)
+        .bind(...bindings)
+        .first();
+
+    if (!receipt) {
+        return json({
+            success: false,
+            error: "RECEIPT_NOT_FOUND"
+        }, 404, origin);
+    }
+
+    const stored = await getObject(env, receipt.receipt_key);
+
+    if (!stored || !stored.body) {
+        return json({
+            success: false,
+            error: "RECEIPT_FILE_NOT_FOUND"
+        }, 404, origin);
+    }
+
+    const allowedTypes = [
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "application/pdf"
+    ];
+
+    const contentType = allowedTypes.includes(receipt.receipt_content_type)
+        ? receipt.receipt_content_type
+        : "application/octet-stream";
+
+    const safeName = String(receipt.receipt_file_name || "receipt")
+        .replace(/[\\\/\r\n"]/g, "_")
+        .replace(/[^\x20-\x7E]/g, "_")
+        .slice(0, 150) || "receipt";
+
+    const headers = new Headers({
+        "Content-Type": contentType,
+        "Content-Disposition": `attachment; filename="${safeName}"`,
+        "Cache-Control": "private, no-store, max-age=0",
+        "Pragma": "no-cache",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox"
+    });
+
+    if (origin === APP_ORIGIN) {
+        headers.set("Access-Control-Allow-Origin", APP_ORIGIN);
+        headers.set("Access-Control-Allow-Credentials", "true");
+        headers.set("Vary", "Origin");
+    }
+
+    return new Response(stored.body, {
+        status: 200,
+        headers
+    });
+}
 
 async function getAdminDashboard(request, env, origin) {
     if (!env.DB || !env.ADMIN_EMAIL) {
@@ -2101,6 +2718,27 @@ export default {
                 return await logout(request, env, origin);
             }
 
+
+            if (
+                request.method === "GET" &&
+                url.pathname === "/api/payment-settings"
+            ) {
+                return await getPublicPaymentSettings(request, env, origin);
+            }
+
+            if (
+                request.method === "GET" &&
+                url.pathname === "/api/admin/payment-settings"
+            ) {
+                return await getAdminPaymentSettings(request, env, origin);
+            }
+
+            if (
+                request.method === "PUT" &&
+                url.pathname === "/api/admin/payment-settings"
+            ) {
+                return await updateAdminPaymentSettings(request, env, origin);
+            }
 
             if (
                 request.method === "POST" &&
@@ -2357,6 +2995,32 @@ export default {
                     success: true,
                     downloads: report.results || []
                 }, 200, origin);
+            }
+
+            const adminReceiptMatch = url.pathname.match(
+                /^\/api\/admin\/orders\/([a-f0-9-]{36})\/receipt$/
+            );
+
+            if (
+                request.method === "GET" &&
+                adminReceiptMatch
+            ) {
+                return await getOrderReceipt(
+                    request, env, origin, adminReceiptMatch[1], true
+                );
+            }
+
+            const userReceiptMatch = url.pathname.match(
+                /^\/api\/orders\/([a-f0-9-]{36})\/receipt$/
+            );
+
+            if (
+                request.method === "GET" &&
+                userReceiptMatch
+            ) {
+                return await getOrderReceipt(
+                    request, env, origin, userReceiptMatch[1], false
+                );
             }
 
             const downloadMatch = url.pathname.match(
