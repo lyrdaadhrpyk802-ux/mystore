@@ -1,0 +1,59 @@
+name: Deploy SourceMarket Preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_preview:
+        description: "Confirm deployment to Pages Preview only"
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+        default: "no"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sourcemarket-pages-preview
+  cancel-in-progress: false
+
+jobs:
+  deploy-preview:
+    if: >-
+      ${{
+        inputs.confirm_preview == 'yes' &&
+        github.ref == 'refs/heads/test/admin-downloads-phase4'
+      }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+
+      - name: Verify test branch
+        run: |
+          test "$GITHUB_REF" = "refs/heads/test/admin-downloads-phase4"
+          echo "Test branch verified."
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Prepare preview files
+        run: |
+          mkdir -p dist/assets
+          cp ./*.html dist/
+          cp -R assets/. dist/assets/
+          cp pages/_worker.js dist/_worker.js
+
+      - name: Deploy Pages Preview
+        run: |
+          npx wrangler@4 pages deploy dist \
+            --project-name=sourcemarket \
+            --branch=test/admin-downloads-phase4
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
