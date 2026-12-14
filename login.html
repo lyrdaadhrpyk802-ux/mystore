@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>سورس‌مارکت — ورود</title>
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></symbol>
+</svg>
+
+<div class="topbar"><div class="wrap"><span>دسترسی سریع به سورس‌های دیجیتال</span><span>پشتیبانی ۲۴/۷ | تلگرام: @source_market</span></div></div>
+
+<header class="header">
+  <div class="wrap">
+    <a class="logo" href="index.html"><span class="logo-mark"><svg><use href="#i-logo"/></svg></span>سورس<b>مارکت</b></a>
+    <div class="search"><svg><use href="#i-search"/></svg><input type="text" placeholder="جستجو بین بیش از ۵۰۰ سورس پروژه..."></div>
+    <div class="header-actions">
+      <a class="iconbtn cart" href="dashboard.html" aria-label="سبد خرید"><svg><use href="#i-cart"/></svg><span class="badge">۰</span></a>
+      <a class="login" href="login.html"><svg><use href="#i-user"/></svg>ورود | ثبت‌نام</a>
+    </div>
+  </div>
+</header>
+
+<nav class="nav">
+  <div class="wrap">
+    <a class="cat-all" href="list.html"><svg><use href="#i-menu"/></svg>دسته‌بندی کالاها</a>
+    <a href="index.html">خانه</a>
+    <a href="list.html">ربات تلگرام</a>
+    <a href="list.html">وب‌سایت</a>
+    <a href="list.html">اپلیکیشن موبایل</a>
+    <a href="list.html">اسکریپت پایتون</a>
+    <a href="list.html">قالب آماده</a>
+    <a href="list.html">هوش مصنوعی</a>
+  </div>
+</nav>
+
+<main class="wrap" data-auth-page="login">
+  <div class="auth-shell">
+    <div class="form-card auth-card">
+      <h2><svg><use href="#i-shield"/></svg> ورود | ثبت‌نام</h2>
+
+      <div id="auth-step-email" class="auth-step">
+        <div class="field">
+          <label for="auth-email">ایمیل</label>
+          <input id="auth-email" type="email" inputmode="email" autocomplete="email" placeholder="email@example.com" autocapitalize="none" spellcheck="false">
+          <div class="hint">کد تأیید یک‌بار مصرف به این ایمیل ارسال می‌شود.</div>
+        </div>
+        <button id="auth-send" class="btn block" type="button">ارسال کد ورود</button>
+      </div>
+
+      <div id="auth-step-code" class="auth-step" hidden>
+        <div class="auth-sent-to">
+          کد به <b id="auth-email-display"></b> ارسال شد.
+          <button id="auth-back" type="button" class="auth-link">تغییر ایمیل</button>
+        </div>
+        <div class="field">
+          <label for="auth-code">کد تأیید ۶ رقمی</label>
+          <input id="auth-code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="۱۲۳۴۵۶" autocapitalize="none" spellcheck="false">
+          <div class="hint">کد تا ۵ دقیقه معتبر است.</div>
+        </div>
+        <button id="auth-verify" class="btn block" type="button">تأیید و ورود</button>
+        <div class="auth-resend-row">
+          <span id="auth-countdown" class="auth-countdown" hidden></span>
+          <button id="auth-resend" class="auth-link" type="button" hidden>ارسال مجدد کد</button>
+        </div>
+      </div>
+
+      <div id="auth-message" class="auth-message" role="status" aria-live="polite" hidden></div>
+
+      <div class="auth-note">
+        با ورود، شرایط و قوانین سورس‌مارکت را می‌پذیرید. هیچ رمز عبوری برای کاربران ذخیره نمی‌شود؛ ورود فقط با کد یک‌بار مصرف از طریق ایمیل انجام می‌شود.
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="foot-bottom">
+      <span>© ۱۴۰۵ سورس‌مارکت — تمامی حقوق محفوظ است.</span>
+      <div class="pay"><span>کارت‌به‌کارت</span></div>
+    </div>
+  </div>
+</footer>
+
+<style>
+.auth-shell{max-width:460px;margin:34px auto 48px;padding:0 4px}
+.auth-card h2{font-size:16px;font-weight:800;margin-bottom:18px;display:flex;align-items:center;gap:8px}
+.auth-card h2 svg{width:20px;height:20px;color:var(--red)}
+.auth-step{display:flex;flex-direction:column;gap:4px}
+.auth-sent-to{font-size:13px;color:var(--ink-soft);margin-bottom:14px;line-height:1.8}
+.auth-sent-to b{color:var(--ink);font-weight:700;word-break:break-all}
+.auth-resend-row{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;min-height:24px}
+.auth-countdown{font-size:12px;color:var(--ink-soft)}
+.auth-link{background:none;border:none;color:var(--red);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;padding:0;text-decoration:underline}
+.auth-message{margin-top:14px;padding:10px 12px;border-radius:9px;font-size:13px;line-height:1.7;min-height:0;border:1px solid var(--line);background:var(--bg)}
+.auth-message[data-type="error"]{background:var(--red-soft);border-color:var(--red);color:var(--red-dark)}
+.auth-message[data-type="success"]{background:#f0fdf4;border-color:var(--green);color:#15803d}
+.auth-message[data-type="info"]{background:var(--bg);color:var(--ink-soft)}
+.auth-note{margin-top:18px;font-size:11.5px;color:var(--ink-soft);line-height:1.8;border-top:1px solid var(--line);padding-top:14px}
+</style>
+
+<script src="assets/auth.js" defer></script>
+</body>
+</html>
