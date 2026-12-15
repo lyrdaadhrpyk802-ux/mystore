@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>سورس‌مارکت — پرداخت موفق</title>
+<title>سورس‌مارکت — وضعیت سفارش</title>
 <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
@@ -11,78 +11,71 @@
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
   <symbol id="i-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
-  <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/></symbol>
-  <symbol id="i-zip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="6" x2="12" y2="10"/><line x1="12" y1="10" x2="12" y2="14"/></symbol>
-  <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></symbol>
   <symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></symbol>
+  <symbol id="i-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="M8 7h8M8 11h8M8 15h5"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></symbol>
   <symbol id="i-ig" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/></symbol>
   <symbol id="i-git" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></symbol>
   <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></symbol>
 </svg>
 
-<div class="topbar"><div class="wrap"><span>پرداخت موفق</span><span>پشتیبانی ۲۴/۷ | تلگرام: @source_market</span></div></div>
+<div class="topbar"><div class="wrap"><span>وضعیت سفارش</span><span>پشتیبانی ۲۴/۷ | تلگرام: @source_market</span></div></div>
 
 <header class="header">
   <div class="wrap">
     <a class="logo" href="index.html"><span class="logo-mark"><svg><use href="#i-logo"/></svg></span>سورس<b>مارکت</b></a>
     <div class="search"><svg style="display:none"></svg></div>
     <div class="header-actions">
-      <a class="login" href="login.html"><svg style="display:none"></svg>رفتن به پنل من</a>
+      <a class="login" href="dashboard.html"><svg style="display:none"></svg>رفتن به پنل من</a>
     </div>
   </div>
 </header>
 
-<main class="wrap">
-  <div class="success-wrap">
+<main class="wrap" data-success-page>
+  <div id="suc-loading" class="suc-state">
+    <p>در حال بارگذاری اطلاعات سفارش...</p>
+  </div>
+
+  <div id="suc-error" class="suc-state suc-error" hidden></div>
+
+  <div id="suc-content" class="success-wrap" hidden>
     <div class="success-icon"><svg><use href="#i-check"/></svg></div>
-    <h1>پرداخت شما با موفقیت ثبت شد</h1>
-    <p>سفارش شما فعال شده و لینک دانلود سورس در دسترس است. یک کپی از رسید هم به ایمیل شما ارسال شد.</p>
+    <h1 id="suc-heading">وضعیت سفارش</h1>
+    <p id="suc-intro">وضعیت فعلی سفارش شما در زیر نمایش داده شده است.</p>
 
     <div class="success-card">
-      <div class="sc-row"><span class="k">شماره سفارش</span><span class="v copyable">SM-۱۴۰۵۰۹۱۲-۸۸۴۲</span></div>
-      <div class="sc-row"><span class="k">تاریخ</span><span class="v">۱۴۰۵/۰۹/۱۲ — ۱۴:۳۲</span></div>
-      <div class="sc-row"><span class="k">مبلغ پرداختی</span><span class="v">۱۶۵,۰۰۰ تومان</span></div>
-      <div class="sc-row"><span class="k">روش پرداخت</span><span class="v">کارت‌به‌کارت (۴ رقم آخر: ۸۸۲۱)</span></div>
-      <div class="sc-row"><span class="k">وضعیت</span><span class="v" style="color:var(--green)">تایید شده — آماده دانلود</span></div>
+      <div class="sc-row"><span class="k">شماره سفارش</span><span class="v" id="suc-order-id">—</span></div>
+      <div class="sc-row"><span class="k">تاریخ</span><span class="v" id="suc-order-date">—</span></div>
+      <div class="sc-row"><span class="k">مبلغ</span><span class="v" id="suc-order-amount">—</span></div>
+      <div class="sc-row"><span class="k">روش پرداخت</span><span class="v" id="suc-pay-method">کارت‌به‌کارت</span></div>
+      <div class="sc-row"><span class="k">وضعیت</span><span class="v" id="suc-order-status">—</span></div>
     </div>
 
-    <div class="download-list">
-      <h3><svg><use href="#i-download"/></svg>فایل‌های قابل دانلود</h3>
+    <div id="suc-notice" class="suc-notice" hidden></div>
 
+    <div id="suc-download-section" class="download-list" hidden>
+      <h3><svg><use href="#i-download"/></svg>فایل قابل دانلود</h3>
       <div class="dl-item">
-        <div class="si-thumb" style="width:42px;height:42px;background:linear-gradient(135deg,#f3f4f6,#e7eaef);border-radius:9px;display:grid;place-items:center;flex-shrink:0"><svg style="width:20px;height:20px;color:#b0b4bd"><use href="#i-zip"/></svg></div>
-        <div class="dl-info"><b>سورس اصلی ربات</b><small>main-source-v2.4.zip</small></div>
-        <span class="dl-size">۱۸.۴ مگابایت</span>
-        <a class="btn sm" href="#"><svg><use href="#i-download"/></svg>دانلود</a>
+        <div class="si-thumb suc-dl-thumb"><svg><use href="#i-box"/></svg></div>
+        <div class="dl-info">
+          <b>سورس سفارش</b>
+          <small>فایل اصلی محصول</small>
+        </div>
+        <button id="suc-download-btn" class="btn sm" type="button"><svg><use href="#i-download"/></svg>دانلود</button>
       </div>
-
-      <div class="dl-item">
-        <div class="si-thumb" style="width:42px;height:42px;background:linear-gradient(135deg,#f3f4f6,#e7eaef);border-radius:9px;display:grid;place-items:center;flex-shrink:0"><svg style="width:20px;height:20px;color:#b0b4bd"><use href="#i-doc"/></svg></div>
-        <div class="dl-info"><b>مستندات نصب و راه‌اندازی</b><small>setup-guide.pdf</small></div>
-        <span class="dl-size">۲.۱ مگابایت</span>
-        <a class="btn sm" href="#"><svg><use href="#i-download"/></svg>دانلود</a>
-      </div>
-
-      <div class="dl-item">
-        <div class="si-thumb" style="width:42px;height:42px;background:linear-gradient(135deg,#f3f4f6,#e7eaef);border-radius:9px;display:grid;place-items:center;flex-shrink:0"><svg style="width:20px;height:20px;color:#b0b4bd"><use href="#i-zip"/></svg></div>
-        <div class="dl-info"><b>افزونه ضد اسپم هوشمند</b><small>antispam-addon.zip</small></div>
-        <span class="dl-size">۴.۲ مگابایت</span>
-        <a class="btn sm" href="#"><svg><use href="#i-download"/></svg>دانلود</a>
-      </div>
-
-      <div class="dl-item">
-        <div class="si-thumb" style="width:42px;height:42px;background:linear-gradient(135deg,#f3f4f6,#e7eaef);border-radius:9px;display:grid;place-items:center;flex-shrink:0"><svg style="width:20px;height:20px;color:#b0b4bd"><use href="#i-doc"/></svg></div>
-        <div class="dl-info"><b>فاکتور رسمی</b><small>invoice-8842.pdf</small></div>
-        <span class="dl-size">۱۲۰ کیلوبایت</span>
-        <a class="btn sm" href="#"><svg><use href="#i-download"/></svg>دانلود</a>
+      <div class="suc-dl-meta">
+        <div class="suc-dl-meta-row"><span>تعداد دانلود:</span> <b id="suc-download-count">۰</b></div>
+        <div class="suc-dl-meta-row"><span>آخرین دانلود:</span> <b id="suc-last-download">—</b></div>
       </div>
     </div>
 
-    <div class="success-actions">
-      <a class="btn" href="dashboard.html"><svg><use href="#i-dashboard"/></svg>رفتن به پنل کاربری</a>
+    <div id="suc-actions" class="success-actions" hidden>
+      <a id="suc-back-dashboard" class="btn" href="dashboard.html" hidden><svg><use href="#i-dashboard"/></svg>رفتن به پنل کاربری</a>
       <a class="btn ghost" href="index.html"><svg><use href="#i-home"/></svg>بازگشت به خانه</a>
     </div>
   </div>
@@ -107,6 +100,27 @@
   </div>
 </footer>
 
+<style>
+.suc-state{padding:24px 4px;text-align:center;color:var(--ink-soft);font-size:14px}
+.suc-error{color:var(--red-dark);font-weight:700}
+#suc-order-status[data-status="paid"]{color:var(--green);font-weight:700}
+#suc-order-status[data-status="pending_review"]{color:var(--blue);font-weight:700}
+#suc-order-status[data-status="pending_payment"]{color:var(--amber);font-weight:700}
+#suc-order-status[data-status="rejected"]{color:var(--red);font-weight:700}
+#suc-order-status[data-status="expired"]{color:var(--ink-soft);font-weight:700}
+.suc-notice{margin:16px 0;padding:14px 16px;border-radius:10px;font-size:13.5px;line-height:1.8;border:1px solid var(--line);background:var(--bg)}
+.suc-notice[data-kind="success"]{background:#f0fdf4;border-color:var(--green);color:#15803d}
+.suc-notice[data-kind="info"]{background:#eff6ff;border-color:var(--blue);color:#1e40af}
+.suc-notice[data-kind="wait"]{background:#fffbeb;border-color:var(--amber);color:#92400e}
+.suc-notice[data-kind="error"]{background:var(--red-soft);border-color:var(--red);color:var(--red-dark)}
+.suc-dl-thumb{width:42px;height:42px;background:linear-gradient(135deg,#f3f4f6,#e7eaef);border-radius:9px;display:grid;place-items:center;flex-shrink:0}
+.suc-dl-thumb svg{width:20px;height:20px;color:#b0b4bd}
+.suc-dl-meta{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--ink-soft)}
+.suc-dl-meta-row{display:flex;justify-content:space-between;gap:8px}
+.suc-dl-meta-row b{color:var(--ink);font-weight:700}
+</style>
+
 <script src="assets/auth.js" defer></script>
+<script src="assets/success.js" defer></script>
 </body>
 </html>
